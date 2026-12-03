@@ -116,6 +116,36 @@ check("jsonl trufflehog parses",
       cs.parse_scan("trufflehog",
         '{"DetectorName":"AWS","Verified":true,"SourceMetadata":{"Data":{"Filesystem":{"file":"a.py","line":1}}}}')["findings"][0]["severity"]=="critical")
 
+# A scanner that emits its collection as an explicit null — a clean run, or an
+# errored one — has the key PRESENT, so `.get(k, [])` returns None, not the
+# default, and the old parsers raised on `for x in None`. parse_scan caught it
+# and reported "parse failed", so a 0-finding scan read as a broken one. Each
+# collection is now `.get(k) or []`, so a null collection is simply 0 findings.
+for _tool, _payload in [("semgrep", '{"results": null}'),
+                        ("bandit", '{"results": null}'),
+                        ("osv-scanner", '{"results": null}'),
+                        ("trivy", '{"Results": null}'),
+                        ("grype", '{"matches": null}'),
+                        ("gitleaks", '{"findings": null}'),
+                        ("pip-audit", '{"dependencies": null}'),
+                        ("retire", '{"data": null}')]:
+    _r = cs.parse_scan(_tool, _payload)
+    check(f"{_tool}: null collection → ok + 0 findings, not a parse failure",
+          _r["ok"] and _r["findings"] == [])
+
+# A non-dict / non-list top level (a bare number or string from a truncated or
+# error payload) must yield 0 findings, never iterate the scalar and raise.
+for _tool in ("pip-audit", "retire", "semgrep", "trivy", "grype", "nuclei"):
+    _r = cs.parse_scan(_tool, "42")
+    check(f"{_tool}: scalar top level does not crash the parser", _r["ok"])
+
+# A list whose elements are not objects (a half-written JSONL stream) is
+# skipped element-by-element rather than taking the whole scan down.
+check("trivy: non-dict Results elements are skipped, not fatal",
+      cs.parse_scan("trivy", '{"Results": [null, 1, "x"]}')["findings"] == [])
+check("semgrep: non-dict results elements are skipped, not fatal",
+      cs.parse_scan("semgrep", '{"results": [null, 1, "x"]}')["findings"] == [])
+
 print("== scan_plan: intensity actually tunes the scan (regression guard) ==")
 def _semgrep_cmd(intensity):
     steps = cs.scan_plan(".", "python", intensity)["steps"]

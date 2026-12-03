@@ -501,8 +501,15 @@ def _first_cve(*vals: Any) -> Optional[str]:
 
 def _parse_semgrep(data: Any) -> List[Dict[str, Any]]:
     out = []
-    results = data.get("results", []) if isinstance(data, dict) else []
+    # `.get("results") or []`, not `.get("results", [])`: a scanner that emits
+    # `{"results": null}` (a clean run, or an errored one) has the key PRESENT,
+    # so the default never fires and the old form handed `None` to the for-loop
+    # — turning a 0-finding scan into "parse failed". Elements are dict-guarded
+    # for the same reason the SCA parsers are: a truncated JSONL line is not.
+    results = (data.get("results") or []) if isinstance(data, dict) else []
     for r in results:
+        if not isinstance(r, dict):
+            continue
         extra = r.get("extra", {}) or {}
         meta = extra.get("metadata", {}) or {}
         out.append(_f(
@@ -523,8 +530,10 @@ def _parse_semgrep(data: Any) -> List[Dict[str, Any]]:
 
 def _parse_bandit(data: Any) -> List[Dict[str, Any]]:
     out = []
-    results = data.get("results", []) if isinstance(data, dict) else []
+    results = (data.get("results") or []) if isinstance(data, dict) else []
     for r in results:
+        if not isinstance(r, dict):
+            continue
         out.append(_f(
             "bandit",
             severity=r.get("issue_severity", "info"),
@@ -542,8 +551,11 @@ def _parse_bandit(data: Any) -> List[Dict[str, Any]]:
 
 def _parse_gitleaks(data: Any) -> List[Dict[str, Any]]:
     out = []
-    rows = data if isinstance(data, list) else data.get("findings", []) if isinstance(data, dict) else []
+    rows = (data if isinstance(data, list)
+            else (data.get("findings") or []) if isinstance(data, dict) else [])
     for r in rows:
+        if not isinstance(r, dict):
+            continue
         out.append(_f(
             "gitleaks",
             severity="high",  # a live secret is high by default
@@ -587,8 +599,10 @@ def _parse_trufflehog(data: Any) -> List[Dict[str, Any]]:
 
 def _parse_osv(data: Any) -> List[Dict[str, Any]]:
     out = []
-    results = data.get("results", []) if isinstance(data, dict) else []
+    results = (data.get("results") or []) if isinstance(data, dict) else []
     for res in results:
+        if not isinstance(res, dict):
+            continue
         src = (res.get("source", {}) or {}).get("path")
         for pkg in res.get("packages", []) or []:
             p = pkg.get("package", {}) or {}
@@ -648,7 +662,7 @@ def _parse_grype(data: Any) -> List[Dict[str, Any]]:
     through the trivy parser (which reads `Results[]`) silently dropped every
     finding while still reporting ok:true — a vulnerable image read as clean."""
     out = []
-    matches = data.get("matches", []) if isinstance(data, dict) else []
+    matches = (data.get("matches") or []) if isinstance(data, dict) else []
     for m in matches:
         if not isinstance(m, dict):
             continue
@@ -685,8 +699,10 @@ def _parse_grype(data: Any) -> List[Dict[str, Any]]:
 
 def _parse_trivy(data: Any) -> List[Dict[str, Any]]:
     out = []
-    results = data.get("Results", []) if isinstance(data, dict) else []
+    results = (data.get("Results") or []) if isinstance(data, dict) else []
     for res in results:
+        if not isinstance(res, dict):
+            continue
         target = res.get("Target")
         for v in res.get("Vulnerabilities", []) or []:
             out.append(_f(
@@ -710,7 +726,10 @@ def _parse_trivy(data: Any) -> List[Dict[str, Any]]:
 def _parse_pip_audit(data: Any) -> List[Dict[str, Any]]:
     out = []
     # newer: {"dependencies":[{name,version,vulns:[...]}]}; older: [ {...} ]
-    deps = data.get("dependencies") if isinstance(data, dict) else data
+    # Fall back to [] for a non-dict, non-list top level (a bare number/string
+    # from a truncated or error payload) rather than iterating it and raising.
+    deps = (data.get("dependencies") if isinstance(data, dict)
+            else data if isinstance(data, list) else [])
     for d in deps or []:
         if not isinstance(d, dict):
             continue
@@ -769,7 +788,8 @@ def _parse_npm_audit(data: Any) -> List[Dict[str, Any]]:
 
 def _parse_retire(data: Any) -> List[Dict[str, Any]]:
     out = []
-    rows = data.get("data", []) if isinstance(data, dict) else data
+    rows = (data.get("data") if isinstance(data, dict)
+            else data if isinstance(data, list) else [])
     for entry in rows or []:
         if not isinstance(entry, dict):
             continue
