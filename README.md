@@ -195,7 +195,7 @@ A real desktop app, not a terminal wrapper — GTK4 / libadwaita, Aero-glass ove
 
 One tap of **Unleash** arms the offensive suite and the mission loop; until then none of it is loaded. Skip this section if you are here for the assistant — this is a capability, not the product.
 
-**It builds its own payloads.** Most agents in this space hand the model a shell and hope it improvises `curl`. Basilisk ships **56 parameterized exploit builders**, roughly one per web and API vulnerability class: deserialization RCE, SQLi, NoSQL, XXE, SSTI, XSS, command injection, JWT forgery (**alg:none**, **RS256**→HS256), SAML/OAuth abuse, padding oracle, **prototype pollution**, SSRF, IDOR and mass-assignment, race conditions, GraphQL, request smuggling, upload bypass, subdomain and cloud takeover, LDAP/XPath/CRLF/SSI/CSV injection, business-logic and CAPTCHA handling. Each one *constructs* a payload for an authorised, in-scope target; the loop fires it through the safety gate and the oracle proves whether it landed.
+**It builds its own payloads.** Most agents in this space hand the model a shell and hope it improvises `curl`. Basilisk ships **60 parameterized exploit builders**, roughly one per web and API vulnerability class: deserialization RCE, SQLi, NoSQL, XXE, SSTI, XSS, command injection, JWT forgery (**alg:none**, **RS256**→HS256), SAML/OAuth abuse, padding oracle, **prototype pollution**, SSRF, IDOR and mass-assignment, race conditions, GraphQL, request smuggling, upload bypass, subdomain and cloud takeover, LDAP/XPath/CRLF/SSI/CSV injection, business-logic and CAPTCHA handling. Each one *constructs* a payload for an authorised, in-scope target; the loop fires it through the safety gate and the oracle proves whether it landed.
 
 **Nothing counts until it is proved** — a dumped row, a forged token that validates, a measurable timing delta, or an **out-of-band** callback through a built-in **interactsh**-style listener. Solved bugs go into a hashed evidence ledger and are never re-run.
 
@@ -285,7 +285,7 @@ Capability and safety are decoupled on purpose.
 | `basilisk_ext/workspace.py` · `sandbox.py` | The repo workspace, `bubblewrap` sandbox, `workspace_baseline` / `workspace_verify` / `workspace_export` |
 | `basilisk_ext/memory.py` · `recall.py` | Persistent memory with `memory_forget`, backed by **SQLite** |
 | `basilisk_ext/mcp.py` · `skills.py` | MCP client and the skill loader |
-| `basilisk_ext/exploits.py` | The 56 exploit builders *(armed only)* |
+| `basilisk_ext/exploits.py` | The 60 exploit builders *(armed only)* |
 | `basilisk_ext/zdayfind.py` | Source variant hunter — `zday_scan`, `find_variants`, the signature catalogue |
 | `basilisk_ext/oracle.py` · `verify.py` | Verified-exploitation oracle and out-of-band listener |
 
