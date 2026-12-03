@@ -2237,9 +2237,17 @@ def detect_test_command() -> Dict[str, Any]:
                 break
 
         if not found and script_tests:
+            # Point pytest at the directory the tests actually live in when it
+            # is a subdir (tests/ or test/), and leave it bare when they sit at
+            # the repo root. The old form —
+            #   "python3 -m pytest -q " + os.path.dirname(x) or "…"
+            # — read as (concat) or (fallback): `+` binds tighter than `or`, so
+            # the concatenation (a non-empty string even when dirname was "")
+            # was always truthy and the `or` fallback was dead code, leaving a
+            # stray trailing space on the root case. rstrip() says the intent.
+            _td = os.path.dirname(script_tests[0])
             found.append({
-                "command": "python3 -m pytest -q " + os.path.dirname(
-                    script_tests[0] or ".") or "python3 -m pytest -q",
+                "command": f"python3 -m pytest -q {_td}".rstrip(),
                 "from": f"{len(script_tests)} test file(s) with no manifest",
                 "kind": "pytest"})
 
