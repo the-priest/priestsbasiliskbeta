@@ -246,6 +246,29 @@ weird = P("Ran 2 tests in 0.1s\n\nFAILED (failures=9, errors=9)\n", 1)
 if weird["counts"]["passed"] < 0:
     note(f"3b: negative passed count: {weird['counts']}")
 
+# 3b-go. go test: the per-test "--- FAIL: TestName" is the only real name. A
+# bare "FAIL" line must NOT swallow the next line ("exit status 1"), and the
+# tab-separated package summary ("FAIL\tpkg\t0.2s") must NOT be read as a test —
+# its trailing time changes every run, so it used to diff as a phantom
+# fixed/broke pair between two identically-failing go runs.
+_go = "--- FAIL: TestFoo (0.00s)\nFAIL\nexit status 1\nFAIL\tpkg/foo\t0.2s"
+_gp = P(_go, 1)
+if set(_gp["failed_names"]) != {"TestFoo"}:
+    note(f"3b-go: go names={_gp['failed_names']} want ['TestFoo']")
+# cross-run stability: two go runs that fail identically show no broke/fixed
+W.record_baseline(_go, 1, "go test ./...")
+_gc = W.compare_to_baseline(
+    "--- FAIL: TestFoo (0.00s)\nFAIL\nexit status 2\nFAIL\tpkg/foo\t0.9s", 1)
+if _gc["broke"] or _gc["fixed"]:
+    note(f"3b-go: phantom churn broke={_gc['broke']} fixed={_gc['fixed']}")
+# and a genuine fix is still seen
+_gf = W.compare_to_baseline("ok  \tpkg/foo\t0.1s", 0)
+if not (_gf["verdict"] == "green" and _gf["fixed"] == ["TestFoo"]):
+    note(f"3b-go: real fix not detected: {_gf['verdict']} fixed={_gf['fixed']}")
+# a space-separated plain-script FAIL is still caught
+if "integration_suite" not in P("FAIL integration_suite\n", 1)["failed_names"]:
+    note("3b-go: space-separated script FAIL no longer parsed")
+
 # 3c. junk in, no raise
 for junk in (None, 5, [], {}, b"x", "\x00" * 100, "a" * 500000):
     try:

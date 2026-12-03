@@ -2181,7 +2181,16 @@ _RX_FAILNAME = re.compile(
 _RX_UT_RAN = re.compile(r"^Ran (\d+) tests?\b", re.M)
 _RX_UT_SUMMARY = re.compile(r"^(OK|FAILED)\b(?:\s*\((.*)\))?\s*$", re.M)
 _RX_UNITTEST = re.compile(r"^(?:FAIL|ERROR):\s+(\S+)", re.M)
-_RX_SCRIPT_FAIL = re.compile(r"^\s*FAIL\s+(.+)$", re.M)
+# A SPACE between FAIL and the name, deliberately not \s or [ \t]:
+#   · \s let the gap match a newline, so a bare "FAIL" line (go prints one, then
+#     "exit status 1" on the next line) swallowed the following line as a name;
+#   · a TAB is how `go test` prints its PACKAGE-SUMMARY line, "FAIL\tpkg\t0.2s",
+#     which is not a test and whose trailing time changes every run — so it
+#     diffed as a fixed/broke pair between two identically-failing runs.
+# A plain-script failure line is "FAIL <description>" with a space; the colon
+# forms ("FAIL:") and pytest's "FAILED" are already handled by the regexes
+# above, so a single space here is the right catch-all and excludes both traps.
+_RX_SCRIPT_FAIL = re.compile(r"^ *FAIL +(.+)$", re.M)
 _RX_GO_FAIL = re.compile(r"^---\s+FAIL:\s+(\S+)", re.M)
 _RX_TRACE = re.compile(r"^(\w+Error|\w+Exception):\s*(.+)$", re.M)
 
