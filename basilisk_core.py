@@ -11430,7 +11430,12 @@ def _glm_one_json_call(item: Any) -> Optional[str]:
             try:
                 args = json.loads(s)
             except Exception:
-                return None
+                # A nested argument string with single quotes / a trailing
+                # comma is repaired here too, consistent with the other
+                # GLM-body decoders, so the call is not lost over a slip.
+                args = _loads_lenient(s)
+                if args is None:
+                    return None
     if not isinstance(args, dict):
         return None
     try:
@@ -11456,10 +11461,20 @@ def _glm_json_body(inner: str) -> Optional[str]:
         # that would mean we are guessing at where the call ended.
         try:
             obj, _end = json.JSONDecoder().raw_decode(body)
+            if "<" in body[_end:]:
+                return None
         except Exception:
-            return None
-        if "<" in body[_end:]:
-            return None
+            # Single quotes or a trailing comma — valid Python-literal shapes
+            # the model emits and strict JSON rejects. _loads_lenient repairs
+            # exactly those (the same repair the <tool …> arg-body path already
+            # gets), so the WHOLE call is no longer dropped for a cosmetic slip:
+            # before this, `<tool_call>{'name': 'run', …}</tool_call>` left the
+            # wrapper unrewritten, TOOL_TAG_RE could not match `<tool_call`, and
+            # the turn ended having run nothing. None if it is genuinely not a
+            # value (the all-or-nothing contract below still holds).
+            obj = _loads_lenient(body)
+            if obj is None:
+                return None
     items = obj if isinstance(obj, list) else [obj]
     if not items:
         return None
@@ -11489,7 +11504,11 @@ def _glm_name_then_json(inner: str) -> Optional[str]:
         try:
             args, _end = json.JSONDecoder().raw_decode(tail)
         except Exception:
-            return None
+            # Single quotes / trailing comma — repaired the same way the
+            # object-body and arg-body paths are, rather than dropping the call.
+            args = _loads_lenient(tail)
+            if args is None:
+                return None
     if not isinstance(args, dict):
         return None
     try:
