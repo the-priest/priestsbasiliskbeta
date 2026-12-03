@@ -269,6 +269,37 @@ if not (_gf["verdict"] == "green" and _gf["fixed"] == ["TestFoo"]):
 if "integration_suite" not in P("FAIL integration_suite\n", 1)["failed_names"]:
     note("3b-go: space-separated script FAIL no longer parsed")
 
+# 3b-cargo. rust: `test path::name ... FAILED` gives the per-test name, and the
+# `test result: FAILED.` summary line is NOT mistaken for one.
+_cargo = ("running 3 tests\ntest tests::adds ... ok\n"
+          "test tests::subtracts ... FAILED\ntest math::divides ... FAILED\n\n"
+          "test result: FAILED. 1 passed; 2 failed; 0 ignored")
+_cp = P(_cargo, 101)
+if set(_cp["failed_names"]) != {"tests::subtracts", "math::divides"}:
+    note(f"3b-cargo: names={_cp['failed_names']}")
+if _cp["counts"]["passed"] != 1 or _cp["counts"]["failed"] != 2:
+    note(f"3b-cargo: counts={_cp['counts']}")
+W.record_baseline(_cargo, 101, "cargo test")
+_cc = W.compare_to_baseline(
+    "test tests::adds ... ok\ntest tests::subtracts ... ok\n"
+    "test math::divides ... FAILED\ntest result: FAILED. 2 passed; 1 failed", 101)
+if not (_cc["verdict"] == "progress" and _cc["fixed"] == ["tests::subtracts"]
+        and _cc["still_failing"] == ["math::divides"]):
+    note(f"3b-cargo: classify {_cc['verdict']} fixed={_cc['fixed']} "
+         f"still={_cc['still_failing']}")
+
+# 3b-jest. node: the ✕ marks the failing spec; the column-aligned " FAIL  file"
+# header is a FILE and must NOT be read as a failing test name.
+_jest = (" FAIL  src/calc.test.js\n  Calculator\n    ✓ adds (2 ms)\n"
+         "    ✕ subtracts (4 ms)\n    ✕ divides\n\n"
+         "Tests:       2 failed, 1 passed, 3 total")
+_jp = P(_jest, 1)
+if set(_jp["failed_names"]) != {"subtracts", "divides"}:
+    note(f"3b-jest: names={_jp['failed_names']} (file header should be excluded)")
+for _n in _jp["failed_names"]:
+    if _n.endswith((".js", ".ts", ".jsx", ".tsx")):
+        note(f"3b-jest: a FILE leaked in as a test name: {_n!r}")
+
 # 3c. junk in, no raise
 for junk in (None, 5, [], {}, b"x", "\x00" * 100, "a" * 500000):
     try:

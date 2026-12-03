@@ -114,7 +114,7 @@ Hand it a **folder or a zip**. It is copied into a private workspace — your ow
 ```
 
 - **`workspace_baseline` runs your tests before it changes a line.** Without it every pre-existing failure looks like damage the agent caused, and a test that was already broken gets quietly folded into your diff as work you never asked for. If something was already red, you are told *first*.
-- **`workspace_verify` classifies against that baseline** — what it *fixed*, what it *broke*, what is *still failing*. Not a confidence score: your test runner's own output, parsed for pytest, unittest, go test and plain scripts.
+- **`workspace_verify` classifies against that baseline** — what it *fixed*, what it *broke*, what is *still failing*. Not a confidence score: your test runner's own output, parsed for pytest, unittest, go test, cargo, jest and plain scripts.
 - **`workspace_replace` refuses a match that isn't unique** rather than guessing which occurrence you meant.
 - **Python that would not parse is refused before anything is written.** A syntax error never reaches your disk.
 - **`workspace_export` is a gate, not a button.** It refuses a zip whose edits were never verified, and refuses one whose last verify found a regression. You can override it, and doing so makes you say so.
