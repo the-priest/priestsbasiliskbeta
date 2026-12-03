@@ -570,7 +570,10 @@ def compress_messages(
         "enabled": False, "engine": _PKG_STATE.get("name", "fallback"),
         "blocks": 0, "before": 0, "after": 0, "saved": 0, "pct": 0.0,
     }
-    s = settings or {}
+    # isinstance, not `settings or {}`: a caller that passes a non-dict (a
+    # truthy string, a stray int) would otherwise reach `.get` on it and raise,
+    # breaking the "never raises" contract this function's docstring promises.
+    s = settings if isinstance(settings, dict) else {}
     if not s.get("headroom_enabled", True):
         return messages, stats
     if not isinstance(messages, list) or not messages:
@@ -615,7 +618,8 @@ def compress_messages(
     # Index of every tool-result message, so we can spare the most recent.
     tr_positions = [
         i for i, m in enumerate(messages)
-        if m.get("role") == "user"
+        if isinstance(m, dict)
+        and m.get("role") == "user"
         and isinstance(m.get("content"), str)
         and "<tool_result>" in m["content"]
     ]
@@ -630,6 +634,12 @@ def compress_messages(
     blocks = 0
 
     for i, m in enumerate(messages):
+        # A non-dict element (a corrupted history row) is passed through
+        # verbatim, never inspected — tr_positions already skipped it, and
+        # `.get` on it would raise, which this function promises never to do.
+        if not isinstance(m, dict):
+            out.append(m)
+            continue
         content = m.get("content")
         if i in spare or i not in tr_positions or not isinstance(content, str):
             out.append(m)
