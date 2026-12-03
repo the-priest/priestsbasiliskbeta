@@ -2187,11 +2187,24 @@ _RX_UNITTEST = re.compile(r"^(?:FAIL|ERROR):\s+(\S+)", re.M)
 #   · a TAB is how `go test` prints its PACKAGE-SUMMARY line, "FAIL\tpkg\t0.2s",
 #     which is not a test and whose trailing time changes every run — so it
 #     diffed as a fixed/broke pair between two identically-failing runs.
-# A plain-script failure line is "FAIL <description>" with a space; the colon
-# forms ("FAIL:") and pytest's "FAILED" are already handled by the regexes
-# above, so a single space here is the right catch-all and excludes both traps.
-_RX_SCRIPT_FAIL = re.compile(r"^ *FAIL +(.+)$", re.M)
+# A plain-script failure line is "FAIL <description>" with a SINGLE space; the
+# colon forms ("FAIL:") and pytest's "FAILED" are handled above. Exactly one
+# space, via the `(?!\s)` guard, also excludes the column-aligned status header
+# jest/vitest print (" FAIL  src/x.test.js", two spaces) — a FILE, not a test —
+# which would otherwise land in the failing-NAME set beside the real specs that
+# the ✕ pattern already captures.
+_RX_SCRIPT_FAIL = re.compile(r"^ *FAIL (?!\s)(.+)$", re.M)
 _RX_GO_FAIL = re.compile(r"^---\s+FAIL:\s+(\S+)", re.M)
+# cargo (rust): `test tests::name ... FAILED`. The ` ... FAILED` suffix is
+# distinctive — it does not match the `test result: FAILED.` summary line (no
+# " ... " there) or a passing `... ok` line, so no false names.
+_RX_CARGO_FAIL = re.compile(r"^test\s+(\S+)\s+\.\.\.\s+FAILED\s*$", re.M)
+# jest / jasmine: a failing spec is marked with ✕ (U+2715) or ✗ (U+2717), with
+# an optional "(12 ms)" timing. Only these two marks, NOT the ASCII/×
+# multiplication sign, so ordinary prose cannot trip it; the passing ✓ is left
+# alone. A reporter that prints no marks simply yields no names (fail-closed).
+_RX_JEST_FAIL = re.compile(r"^\s*[✕✗]\s+(.+?)(?:\s+\(\d+\s*m?s\))?\s*$",
+                           re.M)
 _RX_TRACE = re.compile(r"^(\w+Error|\w+Exception):\s*(.+)$", re.M)
 
 
@@ -2294,7 +2307,8 @@ def parse_test_output(raw: str, rc: int = 0) -> Dict[str, Any]:
     except Exception:
         rc = 1          # unknown exit status is NOT "it passed"
     failed_names: List[str] = []
-    for rx in (_RX_FAILNAME, _RX_UNITTEST, _RX_GO_FAIL, _RX_SCRIPT_FAIL):
+    for rx in (_RX_FAILNAME, _RX_UNITTEST, _RX_GO_FAIL, _RX_CARGO_FAIL,
+               _RX_JEST_FAIL, _RX_SCRIPT_FAIL):
         for m in rx.finditer(raw):
             nm = m.group(1).strip()
             if nm and nm not in failed_names:
