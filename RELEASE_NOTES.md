@@ -1,3 +1,27 @@
+# v1.2.4.0
+
+**The God's-Eye release — a live global picture inside Basilisk.**
+
+## Live board (`basilisk_ext/liveboard.py`)
+
+A native GTK4 + WebKit6 global map, opened from the app menu (**Live board**):
+bundled Leaflet (offline), a dark basemap, clickable layer chips for flights,
+military traffic, satellites, earthquakes, fires, radio stations, public
+cameras, weather/cyclones and rocket launches, a place / lat,lon search,
+click-to-inspect popups, and background fetching so the map stays responsive.
+
+## Live feeds (`basilisk_ext/live.py`)
+
+Ten keyless, stdlib-only feeds through the same `web_read` door (SSRF floor +
+shield): `live_flights` (ADS-B, OpenSky fallback), `live_military`,
+`live_satellites` (CelesTrak GP + approximate sub-point), `live_quakes` (USGS),
+`live_fires` (WFIGS / FIRMS), `live_radio` (Radio Browser), `live_cameras`
+(public traffic cams), `live_weather` (Open-Meteo + NHC), `live_launches`
+(Launch Library 2), and `live_fold` — fold any feed into the `intel` fusion
+graph as entity nodes. Spatial helpers: `haversine`, `points_in_bbox`,
+`nearest`. 10 new tools (**187** total), split dispatch + batch path +
+`_WEB_TOOL_NAMES`, and an on-demand `live` persona group.
+
 # v1.2.3.0
 
 **The leashed-mode release: reads that are not cut short, a gate that stops

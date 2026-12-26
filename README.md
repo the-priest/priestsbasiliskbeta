@@ -6,8 +6,8 @@
 
 <br/>
 
-<img src="https://img.shields.io/badge/version-1.2.3.0-d97757?style=for-the-badge&labelColor=08090b" alt="version 1.2.3.0">
-<img src="https://img.shields.io/badge/tests-5681%20assertions-2ea043?style=for-the-badge&labelColor=08090b&logo=pytest&logoColor=2ea043" alt="5681 assertions">
+<img src="https://img.shields.io/badge/version-1.2.4.0-d97757?style=for-the-badge&labelColor=08090b" alt="version 1.2.4.0">
+<img src="https://img.shields.io/badge/tests-5881%20assertions-2ea043?style=for-the-badge&labelColor=08090b&logo=pytest&logoColor=2ea043" alt="5881 assertions">
 <img src="https://img.shields.io/badge/licence-MIT-e11d2b?style=for-the-badge&labelColor=08090b" alt="MIT">
 <img src="https://img.shields.io/badge/deps-stdlib%20%2B%20GTK-e11d2b?style=for-the-badge&labelColor=08090b" alt="stdlib + GTK">
 
@@ -42,11 +42,11 @@ Basilisk runs shell commands and edits files **as you**. Read the installer befo
 **Native packages** — recommended, because they resolve the GTK stack for you:
 
 ```bash
-sudo apt install ./priestsbasilisk_1.2.3.0-1_all.deb
+sudo apt install ./priestsbasilisk_1.2.4.0-1_all.deb
 ```
 
 ```bash
-sudo pacman -U priestsbasilisk-1.2.3.0-1-any.pkg.tar.zst
+sudo pacman -U priestsbasilisk-1.2.4.0-1-any.pkg.tar.zst
 ```
 
 An auditable `PKGBUILD` lives in `packaging/` and runs the whole test suite as its `check()` step. [`packaging/README.md`](packaging/README.md) covers what each package installs and where.
@@ -279,13 +279,17 @@ Capability and safety are decoupled on purpose.
 | Module | What it is |
 |---|---|
 | `basilisk.py` | GTK4 / libadwaita desktop app — the chat, the UI, the live activity feed, streaming |
-| `basilisk_core.py` | The turn engine — **157 tools**, tool-call parsing across every model dialect, the destructive-command floor |
+| `basilisk_core.py` | The turn engine — **187 tools**, tool-call parsing across every model dialect, the destructive-command floor |
 | `basilisk_persona.py` | The assistant and engagement roles, the load-bearing safety guardrail, capability-aware prompting |
 | `basilisk_safety.py` · `basilisk_scope.py` | The irreversible-command floor, and the scope gate that fails **closed** |
 | `basilisk_ext/workspace.py` · `sandbox.py` | The repo workspace, `bubblewrap` sandbox, `workspace_baseline` / `workspace_verify` / `workspace_export` |
 | `basilisk_ext/memory.py` · `recall.py` | Persistent memory with `memory_forget`, backed by **SQLite** |
 | `basilisk_ext/mcp.py` · `skills.py` | MCP client and the skill loader |
 | `basilisk_ext/exploits.py` | The 60 exploit builders *(armed only)* |
+| `basilisk_ext/osint.py` | OSINT — IP geolocation, dorks, domain/DNS/RDAP/CT recon, username enumeration, breach check |
+| `basilisk_ext/intel.py` | OSINT fusion graph (`intel_link`/`pivot`/`enrich`/`export`) + artefact analysers — HTML, response headers, JS, WHOIS/RDAP, nmap XML, X.509 certs, subdomain resolution, timelines |
+| `basilisk_ext/live.py` | God's-Eye live layer — keyless global feeds: ADS-B flights & military, CelesTrak satellites, USGS quakes, WFIGS/FIRMS fires, Radio Browser, public cameras, Open-Meteo weather + NHC cyclones, Launch Library 2, spatial queries, fold into the intel graph |
+| `basilisk_ext/liveboard.py` | The Live board — a native GTK4/WebKit global map (bundled Leaflet) that overlays the live feeds with clickable layers and search |
 | `basilisk_ext/zdayfind.py` | Source variant hunter — `zday_scan`, `find_variants`, the signature catalogue |
 | `basilisk_ext/oracle.py` · `verify.py` | Verified-exploitation oracle and out-of-band listener |
 
@@ -295,7 +299,7 @@ Capability and safety are decoupled on purpose.
 
 ## 🔬 Engineering
 
-**Stdlib only** for the engine. No pytest, no network, no fixtures, no account — **5,681 assertions across 89 suites**, run in under a minute. Four of those suites are adversarial probes that report *findings* rather than a pass count, so their checks are not in that total.
+**Stdlib only** for the engine. No pytest, no network, no fixtures, no account — **5,881 assertions across 92 suites**, run in under a minute. Four of those suites are adversarial probes that report *findings* rather than a pass count, so their checks are not in that total.
 
 Every fix ships with a regression that *fails* on the old code and *passes* on the new. Real GTK is spun up under Xvfb for the UI suites; the chat-bubble layout alone is pinned by 140 fitting checks. Repo work is covered end-to-end rather than layer by layer — a deliberately broken repo is opened as a folder, baselined red, edited through four different tool-call dialects, verified green, diffed and exported, with a 6,000-line file paged and rewritten on the way past.
 

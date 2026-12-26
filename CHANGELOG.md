@@ -1,8 +1,84 @@
+# v1.2.4.0
+
+**The God's-Eye release: a live global picture inside Basilisk.**
+
+## LIVE — keyless global live feeds (`basilisk_ext/live.py`) + the Live board
+
+Ten keyless, stdlib-only feeds, all reaching the internet through the same
+`web_read` door (SSRF floor + prompt-injection shield):
+
+- `live_flights` — live ADS-B aircraft around a point (adsb.lol, OpenSky
+  fallback): callsign, position, altitude, speed, track, military flag.
+- `live_military` — military ADS-B traffic worldwide.
+- `live_satellites` — CelesTrak GP orbital elements for any group (stations,
+  visual, gps-ops, starlink, active, …) with an approximate sub-point and
+  altitude, computed from mean elements.
+- `live_quakes` — USGS global earthquakes filtered by magnitude, window
+  hour|day|week|month.
+- `live_fires` — WFIGS active fire perimeters (keyless); NASA FIRMS satellite
+  detections when a FIRMS key is passed.
+- `live_radio` — Radio Browser geolocated stations by country/tag.
+- `live_cameras` — public traffic-camera catalogs (austin, caltrans,
+  london_tfl, finland, ontario, bc, singapore, calgary).
+- `live_weather` — Open-Meteo current + hourly forecast, plus NHC active
+  cyclones.
+- `live_launches` — Launch Library 2 upcoming/recent rocket launches.
+- `live_fold` — fold any live feed result into the `intel` fusion graph as
+  entity nodes, so live sightings join the same picture as static OSINT facts.
+- Plus spatial helpers `haversine` / `points_in_bbox` / `nearest`, and
+  `vessels` (AIS is keyed: returns the AISStream websocket subscription plan
+  and says so honestly).
+
+Wire: 10 `tool_live_*` wrappers in `basilisk_core.py` (**187 tools**), split
+dispatch + batch path + `_WEB_TOOL_NAMES` + progress verbs in `basilisk.py`,
+a new on-demand `live` persona group (alias `flights`/`satellites`/`quakes`/
+`gods-eye`).
+
+## The Live board (`basilisk_ext/liveboard.py`)
+
+A native GTK4 + WebKit6 **global map** window that overlays every live feed:
+bundled Leaflet (works offline), a dark basemap, clickable layer chips for
+flights/military/satellites/quakes/fires/radio/cameras/weather/launches, a
+place/lat,lon search, click-to-inspect popups, and background fetching so the
+UI stays responsive. Open it from the app menu: **Live board**. Every feed
+fetch goes through the same injected fetcher as the tools.
+
+Tests: `tests/test_live.py` — 63 assertions, offline (injected fetcher, no
+network, no app import). README updated to 187 tools / 5,881 assertions
+across 92 suites.
+
 # v1.2.3.0
 
 **The leashed-mode release: reads that are not cut short, a gate that stops
 blocking ordinary work, nine themes, keyboard mode switching, and a running
 cost readout. Plus the bugs a deep pass over every file turned up.**
+
+## OSINT — geolocation and open-source intelligence (`basilisk_ext/osint.py`)
+
+Ten keyless, stdlib-only tools, all reaching the internet through the same
+`web_read` door so the SSRF floor and the prompt-injection shield apply to
+every fetch:
+
+- `osint_geo` — IP → country/city/region/ASN/org/lat/lon (ip-api.com, ipinfo.io
+  fallback) + map URL; place/address → coordinates (Nominatim); lat,lon →
+  administrative address. Private/loopback/link-local refused.
+- `osint_dorks` — curated, ready-to-open Google/Bing/Brave/DDG dork URLs for a
+  domain or org: subdomains, exposed files, directory listings, login panels,
+  config/secrets, cloud buckets, credential/code leaks, related sites, email
+  and phone harvesting.
+- `osint_domain` — one-shot domain recon: DNS via DoH (A/AAAA/ANY/MX/NS/TXT/
+  CNAME), RDAP registration, certificate-transparency subdomains (crt.sh) and
+  an HTTP fingerprint, merged into one report.
+- `osint_user` — which public sites (GitHub/GitLab/X/Reddit/YouTube/Steam/npm
+  …) claim a handle; soft-404 aware, links returned for confirmation.
+- `osint_breach` — HaveIBeenPwned k-anonymity range check: only the first five
+  hex chars of the SHA-1 are ever sent; the secret never leaves the box.
+
+Also `asn_lookup` (ASN/prefix/org), `shodan_style` (Shodan's keyless
+InternetDB: ports, hostnames, CVEs) and `subnet_sweep` (CIDR → hosts, optional
+bounded enrichment). Wired into the single-call dispatch, the parallel
+read-only path and a new on-demand `osint` tool group in the persona, plus
+`tests/test_osint.py` (37 offline checks, injected fetcher).
 
 ## Reads stopped being cut short
 
