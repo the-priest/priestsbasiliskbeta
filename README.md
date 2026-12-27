@@ -289,7 +289,9 @@ Capability and safety are decoupled on purpose.
 | `basilisk_ext/osint.py` | OSINT — IP geolocation, dorks, domain/DNS/RDAP/CT recon, username enumeration, breach check |
 | `basilisk_ext/intel.py` | OSINT fusion graph (`intel_link`/`pivot`/`enrich`/`export`) + artefact analysers — HTML, response headers, JS, WHOIS/RDAP, nmap XML, X.509 certs, subdomain resolution, timelines |
 | `basilisk_ext/live.py` | God's-Eye live layer — keyless global feeds: ADS-B flights & military, CelesTrak satellites, USGS quakes, WFIGS/FIRMS fires, Radio Browser, public cameras, Open-Meteo weather + NHC cyclones, Launch Library 2, spatial queries, fold into the intel graph |
-| `basilisk_ext/liveboard.py` | The Live board — a native GTK4/WebKit global map (bundled Leaflet) that overlays the live feeds with clickable layers and search |
+| `basilisk_ext/liveboard.py` | The Live board — a native GTK4/WebKit global map (bundled Leaflet) that overlays the live feeds with clickable layers, search, sensor modes (OPTIC/NVG/FLIR/IR), four basemaps (DARK/SAT/LIVE/VEC), click-to-lock + telemetry card, camera images, and NASA GIBS daily satellite imagery |
+| `basilisk_ext/netwatch.py` | Local-network survey (private LAN only): interfaces, gateway, ARP + ICMP sweep + mDNS, port/banner fingerprint, OUI vendor, per-subnet history with NEW/GONE diffs |
+| `basilisk_ext/netboard.py` | The Network board — a native GTK4/WebKit radar view of every device on the LAN, clickable cards, live rescan / deep scan |
 | `basilisk_ext/zdayfind.py` | Source variant hunter — `zday_scan`, `find_variants`, the signature catalogue |
 | `basilisk_ext/oracle.py` · `verify.py` | Verified-exploitation oracle and out-of-band listener |
 

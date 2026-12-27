@@ -1,3 +1,40 @@
+# v1.2.4.1
+
+**Boards, improved: a cockpit Live board, live satellite imagery, live
+cameras, and the Network board for the local LAN.**
+
+## Live board (`basilisk_ext/liveboard.py`)
+- Cockpit restyle: glass HUD, dark basemap, glowing layer-coloured markers,
+  live UTC clock + map centre, legend, click-to-lock with range ring and a
+  telemetry card (flights, quakes, satellites, cameras …).
+- Sensor modes: OPTIC / NVG / FLIR / IR (whole-map CSS filters + scanlines).
+- Basemaps: DARK (Esri dark grey), SAT (Esri World Imagery), LIVE (NASA GIBS
+  daily VIIRS true-colour, latest day by default, `YYYY-MM-DD` in the box to
+  pick a day), VEC (Wikimedia).
+- Cameras: Caltrans live traffic cameras across 6 districts (~720 cams) with
+  the static image shown in the card — "see what the camera sees". Fetched in
+  parallel so the layer loads in ~12 s.
+- Fixes: WebKitGTK 6.0 message-handler message is a JSCValue directly (no
+  `.get_js_value()` wrapper); window is attached to the running application;
+  WebView gets hexpand/vexpand (it collapsed to zero height); eval uses the
+  UTF-8 byte length; page text in popups is HTML-escaped; basemap centre is
+  pushed up from the page so flights/weather fetch where you are looking.
+
+## Network board (`basilisk_ext/netboard.py` + `basilisk_ext/netwatch.py`)
+- `netwatch.py`: private-LAN-only survey — active interfaces, the real LAN
+  subnet (docker/virbr bridges skipped), gateway, ARP table, threaded ICMP
+  sweep of the /24, mDNS (avahi-browse + avahi-resolve), per-device MAC/OUI
+  vendor, hostname, reverse DNS, open ports + service banners + OS guess,
+  and a per-subnet history that flags NEW / GONE devices. No shell=True,
+  every call has a timeout, nothing raises.
+- `netboard.py`: GTK4/WebKit radar board — device list with class filters
+  (gateway / this PC / device / new / with ports / printer / camera / IoT),
+  radar canvas with dots by host number and a sweep, click a device for its
+  card (IP, MAC, vendor, hostname, mDNS names, ports, OS guess, first/last
+  seen), RESCAN and DEEP SCAN buttons that run the port/banner fingerprint.
+  Opens from the header glyph button or the menu (☰ → Network board).
+- Scan history lives in `~/.local/share/basilisk/netwatch/` (never in git).
+
 # v1.2.4.0
 
 **The God's-Eye release: a live global picture inside Basilisk.**

@@ -62,7 +62,7 @@ import math
 import re
 import time
 import urllib.parse
-from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 __all__ = [
     "flights", "military_flights", "satellites", "earthquakes", "fires",
@@ -742,14 +742,18 @@ def radio(country: str = "", tag: str = "", limit: int = 60,
 
 # Keyless catalog endpoints GEV reads (a representative, verified subset).
 CAMERA_REGIONS = {
-    "austin":     "https://data.austintexas.gov/api/views/b4k4-adkb/rows.json?accessType=DOWNLOAD",
-    "caltrans":   "https://cwwp2.dot.ca.gov/data/d3/cctv/cctvStatusD03.json",
-    "london_tfl": "https://api.tfl.gov.uk/Place/Type/JamCam",
-    "finland":    "https://tie.digitraffic.fi/api/weathercam/v1/stations",
-    "ontario":    "https://511on.ca/api/v2/get/cameras?format=json&lang=en",
-    "bc":         "https://www.drivebc.ca/api/webcams/",
-    "singapore":  "https://api.data.gov.sg/v1/transport/traffic-images",
-    "calgary":    "https://data.calgary.ca/resource/k7p9-kppz.json?$limit=500",
+    # California DOT live traffic cameras (verified keyless JSON, static image
+    # URL + lat/lon per camera).  One entry per district; the big ones first.
+    "caltrans_d3":  "https://cwwp2.dot.ca.gov/data/d3/cctv/cctvStatusD03.json",
+    "caltrans_d4":  "https://cwwp2.dot.ca.gov/data/d4/cctv/cctvStatusD04.json",
+    "caltrans_d5":  "https://cwwp2.dot.ca.gov/data/d5/cctv/cctvStatusD05.json",
+    "caltrans_d6":  "https://cwwp2.dot.ca.gov/data/d6/cctv/cctvStatusD06.json",
+    "caltrans_d7":  "https://cwwp2.dot.ca.gov/data/d7/cctv/cctvStatusD07.json",
+    "caltrans_d8":  "https://cwwp2.dot.ca.gov/data/d8/cctv/cctvStatusD08.json",
+    "caltrans_d9":  "https://cwwp2.dot.ca.gov/data/d9/cctv/cctvStatusD09.json",
+    "caltrans_d10": "https://cwwp2.dot.ca.gov/data/d10/cctv/cctvStatusD10.json",
+    "caltrans_d11": "https://cwwp2.dot.ca.gov/data/d11/cctv/cctvStatusD11.json",
+    "caltrans_d12": "https://cwwp2.dot.ca.gov/data/d12/cctv/cctvStatusD12.json",
 }
 
 
@@ -757,6 +761,23 @@ def _normalize_camera(region: str, row: Dict[str, Any]) -> Optional[Dict[str, An
     """Best-effort normalisation of one city camera row to {id, name, lat, lon, image, source}."""
     if not isinstance(row, dict):
         return None
+    # Caltrans shape: {"cctv": {index, location:{locationName, latitude,
+    # longitude}, imageData:{static:{currentImageURL}}, inService: bool}}
+    if isinstance(row.get("cctv"), dict):
+        c = row["cctv"]
+        loc = c.get("location") or {}
+        img = ((c.get("imageData") or {}).get("static") or {}).get("currentImageURL")
+        lat, lon = _num(loc.get("latitude")), _num(loc.get("longitude"))
+        if lat is None or lon is None:
+            return None
+        if c.get("inService") is False:
+            return None
+        return {
+            "id": "caltrans:" + str(c.get("index") or "") + ":" + str(loc.get("locationName") or ""),
+            "name": loc.get("locationName") or loc.get("nearbyPlace") or "Caltrans camera",
+            "lat": lat, "lon": lon,
+            "image": img, "source": f"camera:{region}",
+        }
     lat = _num(row.get("lat") or row.get("latitude") or row.get("Latitude"))
     lon = _num(row.get("lon") or row.get("longitude") or row.get("Longitude"))
     # Some catalogs nest coordinates.

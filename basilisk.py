@@ -11137,6 +11137,17 @@ class MainWindow(Adw.ApplicationWindow):
         live_btn.connect("clicked", lambda *_: self._open_liveboard())
         hb.pack_end(live_btn)
 
+        # Network board — everything on the local network this machine is on.
+        net_btn = Gtk.Button()
+        _net = Gtk.Label(label="\u2318")     # command/network glyph
+        _net.add_css_class("glyph-btn-label")
+        net_btn.set_child(_net)
+        net_btn.add_css_class("glyph-btn")
+        net_btn.set_valign(Gtk.Align.CENTER)
+        net_btn.set_tooltip_text("Network board — devices on your local network")
+        net_btn.connect("clicked", lambda *_: self._open_netboard())
+        hb.pack_end(net_btn)
+
         menu_btn = Gtk.MenuButton()
         _gear = Gtk.Label(label="\u2699")   # gear
         _gear.add_css_class("glyph-btn-label")
@@ -11148,6 +11159,7 @@ class MainWindow(Adw.ApplicationWindow):
         menu.append("Rename chat", "win.rename-chat")
         menu.append("Delete chat", "win.delete-chat")
         menu.append("Live board", "win.liveboard")
+        menu.append("Network board", "win.netboard")
         menu.append("Settings", "win.settings")
         menu.append("About", "win.about")
         menu_btn.set_menu_model(menu)
@@ -12084,6 +12096,7 @@ class MainWindow(Adw.ApplicationWindow):
             self.add_action(a)
         add("settings", self._open_settings)
         add("liveboard", self._open_liveboard)
+        add("netboard", self._open_netboard)
         add("about", self._open_about)
         add("rename-chat", self._rename_current_chat)
         add("delete-chat", self._delete_current_chat)
@@ -20846,6 +20859,21 @@ class MainWindow(Adw.ApplicationWindow):
         except Exception as e:                                  # noqa: BLE001
             log(f"liveboard failed: {e}")
             self._show_toast(f"Live board failed: {e}", timeout=4)
+
+    def _open_netboard(self):
+        """Open the network board: every device on the local network this
+        machine is connected to, with a live rescan and a per-device card."""
+        try:
+            from basilisk_ext.netboard import open_netboard
+            win = open_netboard(self)
+            if win is None:
+                self._show_toast("Network board needs GTK4 + WebKitGTK 6.0.",
+                                 timeout=4)
+                return
+            self._netboard_win = win
+        except Exception as e:                                  # noqa: BLE001
+            log(f"netboard failed: {e}")
+            self._show_toast(f"Network board failed: {e}", timeout=4)
 
     def _open_about(self):
         about = Adw.AboutDialog()

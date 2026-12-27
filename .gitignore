@@ -32,3 +32,7 @@ PriestsBasilisk-*.zip
 # This file holds every provider's key in plaintext.
 settings.json
 .env
+# Scan history and survey results stay on this machine, never in git.
+.local/share/basilisk/netwatch/
+netwatch/
+*.netwatch.json
