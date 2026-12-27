@@ -67,8 +67,9 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 __all__ = [
     "flights", "military_flights", "satellites", "earthquakes", "fires",
     "radio", "cameras", "weather", "launches", "vessels",
+    "gdacs", "iss", "radar_frames", "alerts",
     "haversine", "points_in_bbox", "nearest", "fold_into_intel",
-    "SATELLITE_GROUPS", "CAMERA_REGIONS",
+    "SATELLITE_GROUPS", "CAMERA_REGIONS", "EOX_BOUNDARY",
 ]
 
 Fetch = Callable[..., Dict[str, Any]]
@@ -1162,6 +1163,224 @@ def nearest(records: Sequence[Dict[str, Any]], lat: Any, lon: Any,
 
 
 # ══════════════════════════════════════════════════════════════════════
+# 10b. GDACS — global disaster alerts (keyless GeoJSON, all hazard types)
+# ══════════════════════════════════════════════════════════════════════
+
+_GDACS = ("https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH?"
+          "alertlevel={levels}&limit={n}")
+
+
+def gdacs(levels: str = "Green;Orange;Red", fetch: Optional[Fetch] = None,
+          limit: int = 150, timeout: int = 25) -> Dict[str, Any]:
+    """GDACS global disaster alerts — earthquakes, cyclones, floods, volcanoes,
+    droughts, wildfires — as geolocated points with an alert level.
+
+    Returns {ok, count, alerts: [{id, name, eventtype, alertlevel, alertscore,
+    fromdate, country, lat, lon, url, description}], source}.
+    """
+    lv = (levels or "Green;Orange;Red").strip()
+    if not re.fullmatch(r"(Green|Orange|Red)(;(Green|Orange|Red))*", lv):
+        return _err("gdacs levels must be Green;Orange;Red (any subset)")
+    lim = _clamp(_int(limit, 150), 1, 400)
+    url = _GDACS.format(levels=urllib.parse.quote(lv, safe=";"), n=lim)
+    if fetch is None:
+        return _ok(plan=[url], text="Would fetch GDACS global disaster alerts")
+    status, text, err = _call(fetch, url, timeout)
+    if err or (status is not None and status >= 400):
+        return _err(f"gdacs fetch failed: {err or ('HTTP ' + str(status))}")
+    try:
+        raw = _json(text)
+    except Exception as e:
+        return _err(f"gdacs bad JSON: {e}")
+    feats = raw.get("features") if isinstance(raw, dict) else None
+    if not isinstance(feats, list):
+        return _err("gdacs: unexpected response shape", raw=str(raw)[:200])
+    out: List[Dict[str, Any]] = []
+    for f in feats[:lim]:
+        if not isinstance(f, dict):
+            continue
+        props = f.get("properties") or {}
+        geo = f.get("geometry") or {}
+        coords = geo.get("coordinates") or []
+        lat = _num(coords[1]) if isinstance(coords, (list, tuple)) and len(coords) > 1 else None
+        lon = _num(coords[0]) if isinstance(coords, (list, tuple)) and len(coords) > 0 else None
+        if lat is None or lon is None:
+            continue
+        name = props.get("name") or props.get("eventname") or props.get("description") or "alert"
+        out.append({
+            "id": f"gdacs:{props.get('eventtype') or ''}{props.get('eventid') or ''}",
+            "name": str(name).strip(),
+            "eventtype": props.get("eventtype"),
+            "alertlevel": props.get("alertlevel"),
+            "alertscore": _num(props.get("alertscore")),
+            "fromdate": props.get("fromdate"),
+            "country": props.get("country"),
+            "lat": lat, "lon": lon,
+            "url": props.get("url"),
+            "description": (props.get("htmldescription") or "")[:300] or None,
+        })
+    return _ok(count=len(out), alerts=out, source="gdacs",
+               levels=lv,
+               text=f"{len(out)} GDACS disaster alerts ({lv})")
+
+
+# ══════════════════════════════════════════════════════════════════════
+# 10c. ISS / live satellite tracking (wheretheiss.at, keyless)
+# ══════════════════════════════════════════════════════════════════════
+
+_ISS = "https://api.wheretheiss.at/v1/satellites/25544"
+
+
+def iss(fetch: Optional[Fetch] = None, timeout: int = 25) -> Dict[str, Any]:
+    """Where the International Space Station is right now (keyless).
+
+    Returns {ok, id, name, position:{lat, lon}, altitude_km, velocity_kmh,
+    visibility, footprint_km, timestamp, source}.
+    """
+    if fetch is None:
+        return _ok(plan=[_ISS], text="Would fetch the ISS live position")
+    status, text, err = _call(fetch, _ISS, timeout)
+    if err or (status is not None and status >= 400):
+        return _err(f"iss fetch failed: {err or ('HTTP ' + str(status))}")
+    try:
+        raw = _json(text)
+    except Exception as e:
+        return _err(f"iss bad JSON: {e}")
+    if not isinstance(raw, dict):
+        return _err("iss: unexpected response shape")
+    lat, lon = _num(raw.get("latitude")), _num(raw.get("longitude"))
+    if lat is None or lon is None:
+        return _err("iss: no position in response")
+    return _ok(id=raw.get("id"), name=raw.get("name") or "iss",
+               position={"lat": lat, "lon": lon},
+               altitude_km=_num(raw.get("altitude")),
+               velocity_kmh=_num(raw.get("velocity")),
+               visibility=raw.get("visibility"),
+               footprint_km=_num(raw.get("footprint")),
+               timestamp=raw.get("timestamp"),
+               source="wheretheiss",
+               text=f"ISS at {lat:.2f},{lon:.2f} — {_num(raw.get('altitude'))} km")
+
+
+# ══════════════════════════════════════════════════════════════════════
+# 10d. WEATHER RADAR — RainViewer frames (keyless tile template)
+# ══════════════════════════════════════════════════════════════════════
+
+_RAINVIEWER = "https://api.rainviewer.com/public/weather-maps.json"
+
+
+def radar_frames(fetch: Optional[Fetch] = None,
+                 timeout: int = 25) -> Dict[str, Any]:
+    """Live precipitation radar frames (RainViewer, keyless).
+
+    Returns {ok, count, host, frames: [{time, path, kind}], latest_path} where
+    a tile URL is {host}{path}/256/{z}/{x}/{y}/2/1_1.png (blue→red colour
+    scheme).  The frames are what the board animates as the rain overlay.
+    """
+    if fetch is None:
+        return _ok(plan=[_RAINVIEWER], text="Would fetch RainViewer radar frames")
+    status, text, err = _call(fetch, _RAINVIEWER, timeout)
+    if err or (status is not None and status >= 400):
+        return _err(f"radar fetch failed: {err or ('HTTP ' + str(status))}")
+    try:
+        raw = _json(text)
+    except Exception as e:
+        return _err(f"radar bad JSON: {e}")
+    radar = (raw.get("radar") if isinstance(raw, dict) else None) or {}
+    host = str((raw or {}).get("host") or "https://tilecache.rainviewer.com")
+    out: List[Dict[str, Any]] = []
+    for kind in ("past", "nowcast"):
+        for fr in radar.get(kind) or []:
+            if not isinstance(fr, dict) or not fr.get("path"):
+                continue
+            out.append({"time": _int(fr.get("time"), 0),
+                        "path": str(fr["path"]), "kind": kind})
+    out.sort(key=lambda r: r["time"])
+    return _ok(count=len(out), host=host, frames=out,
+               latest_path=(out[-1]["path"] if out else None),
+               latest_time=(out[-1]["time"] if out else None),
+               source="rainviewer",
+               text=f"{len(out)} radar frames (latest {out[-1].get('time') if out else '—'})")
+
+
+# ══════════════════════════════════════════════════════════════════════
+# 10e. NWS ALERTS — active US weather warnings as polygons (keyless)
+# ══════════════════════════════════════════════════════════════════════
+
+_NWS_ALERTS = "https://api.weather.gov/alerts/active?area={area}&status=actual"
+
+
+def alerts(area: str = "CA", fetch: Optional[Fetch] = None,
+           limit: int = 120, timeout: int = 25) -> Dict[str, Any]:
+    """Active US NWS alerts (weather warnings) as points/polygons.
+
+    area — a two-letter US state code (or comma list, e.g. 'CA,NV'); default
+    'CA'.  Returns {ok, count, area, alerts: [{id, event, severity, headline,
+    area, url, lat, lon, polygon}], source} where polygon is [[lat, lon], …]
+    (empty when the alert is zone-based only).
+    """
+    a = (area or "CA").strip().upper()
+    if not re.fullmatch(r"[A-Z]{2}(,[A-Z]{2})*", a):
+        return _err("alerts area must be US state codes like 'CA' or 'CA,NV'")
+    lim = _clamp(_int(limit, 120), 1, 400)
+    url = _NWS_ALERTS.format(area=urllib.parse.quote(a))
+    if fetch is None:
+        return _ok(plan=[url], area=a, text=f"Would fetch active NWS alerts for {a}")
+    status, text, err = _call(fetch, url, timeout)
+    if err or (status is not None and status >= 400):
+        return _err(f"alerts fetch failed: {err or ('HTTP ' + str(status))}")
+    try:
+        raw = _json(text)
+    except Exception as e:
+        return _err(f"alerts bad JSON: {e}")
+    feats = raw.get("features") if isinstance(raw, dict) else None
+    if not isinstance(feats, list):
+        return _err("alerts: unexpected response shape", raw=str(raw)[:200])
+    out: List[Dict[str, Any]] = []
+    for f in feats[:lim]:
+        if not isinstance(f, dict):
+            continue
+        p = f.get("properties") or {}
+        geo = f.get("geometry") or {}
+        lat = lon = None
+        poly: List[List[float]] = []
+        g = geo.get("coordinates") if isinstance(geo, dict) else None
+        if isinstance(g, list) and g:
+            ring = g[0]
+            if isinstance(ring, list) and ring and isinstance(ring[0], list):
+                for pt in ring[:400]:
+                    if isinstance(pt, (list, tuple)) and len(pt) >= 2:
+                        plon, plat = _num(pt[0]), _num(pt[1])
+                        if plat is not None and plon is not None:
+                            poly.append([plat, plon])
+                if poly:
+                    lat = sum(q[0] for q in poly) / len(poly)
+                    lon = sum(q[1] for q in poly) / len(poly)
+        if lat is None or lon is None:
+            # zone-only alerts carry no geometry: skip a point marker
+            continue
+        out.append({
+            "id": str(p.get("id") or ""),
+            "name": p.get("event") or "alert",
+            "event": p.get("event"),
+            "severity": p.get("severity"),
+            "headline": (p.get("headline") or "")[:400] or None,
+            "area": p.get("areaDesc"),
+            "url": p.get("web"),
+            "lat": lat, "lon": lon,
+            "polygon": poly,
+        })
+    return _ok(count=len(out), area=a, alerts=out, source="nws",
+               text=f"{len(out)} active NWS alerts with geometry for {a}")
+
+
+# EOX Sentinel-2 cloudless tile layer — the clean, ultra-sharp satellite
+# basemap (keyless WMTS, yearly mosaics).  Currently-published layers:
+# 2016 … 2025; the newest is the default.
+EOX_BOUNDARY = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/g/{z}/{y}/{x}.jpg"
+
+
+# ══════════════════════════════════════════════════════════════════════
 # 11. FOLD A FEED INTO THE INTEL GRAPH (osint-plane)
 # ══════════════════════════════════════════════════════════════════════
 
@@ -1189,6 +1408,8 @@ def fold_into_intel(feed: Dict[str, Any], engagement: str = "default",
         recs, kind = feed["aircraft"], "aircraft"
     elif isinstance(feed.get("quakes"), list):
         recs, kind = feed["quakes"], "earthquake"
+    elif isinstance(feed.get("alerts"), list):
+        recs, kind = feed["alerts"], "alert"
     elif isinstance(feed.get("satellites"), list):
         recs, kind = feed["satellites"], "satellite"
     elif isinstance(feed.get("stations"), list):

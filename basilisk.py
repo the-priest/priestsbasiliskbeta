@@ -104,6 +104,7 @@ from basilisk_core import (
     tool_live_flights, tool_live_military, tool_live_satellites,
     tool_live_quakes, tool_live_fires, tool_live_radio,
     tool_live_cameras, tool_live_weather, tool_live_launches, tool_live_fold,
+    tool_live_gdacs, tool_live_iss, tool_live_radar, tool_live_alerts,
     tool_juiceshop_score, tool_juiceshop_report,
     tool_juiceshop_next, tool_juiceshop_diff,
     tool_jwt_forge, tool_nosql_injection, tool_xxe_payload,
@@ -256,7 +257,7 @@ _WEB_TOOL_NAMES = frozenset({
     # "went and looked" for the promise gate; live_fold is the pure graph one.
     "live_flights", "live_military", "live_satellites", "live_quakes",
     "live_fires", "live_radio", "live_cameras", "live_weather",
-    "live_launches",
+    "live_launches", "live_iss", "live_radar", "live_gdacs", "live_alerts",
 })
 # ANSWER MODE stall recovery: how many times a turn may be pushed after the
 # model DESCRIBED its next action but emitted no tool call ("Let me grab the HN
@@ -13955,6 +13956,10 @@ class MainWindow(Adw.ApplicationWindow):
         "live_weather":       "checking the weather",
         "live_launches":      "checking launches",
         "live_fold":          "folding live records into the graph",
+        "live_gdacs":         "checking global disaster alerts",
+        "live_iss":           "tracking the ISS",
+        "live_radar":         "pulling weather radar",
+        "live_alerts":        "checking NWS alerts",
         "read_file":        "reading a file",
         "write_file":       "writing a file",
         "list_dir":         "listing files",
@@ -17451,6 +17456,16 @@ class MainWindow(Adw.ApplicationWindow):
             return lambda: tool_live_launches(
                 i(a.get("limit", 20), 20),
                 a.get("upcoming", True) not in (False, "false", "0", 0, None))
+        if n == "live_gdacs":
+            return lambda: tool_live_gdacs(
+                a.get("levels", "Green;Orange;Red"), i(a.get("limit", 150), 150))
+        if n == "live_iss":
+            return lambda: tool_live_iss()
+        if n == "live_radar":
+            return lambda: tool_live_radar()
+        if n == "live_alerts":
+            return lambda: tool_live_alerts(
+                a.get("area", "CA"), i(a.get("limit", 120), 120))
         if n == "live_fold":
             return lambda: tool_live_fold(
                 a.get("record", a.get("feed", a.get("result"))),
@@ -18633,6 +18648,17 @@ class MainWindow(Adw.ApplicationWindow):
                 lambda: tool_live_launches(
                     _safe_int(a.get("limit", 20), 20),
                     a.get("upcoming", True) not in (False, "false", "0", 0, None))),
+            "live_gdacs":         lambda a: self._tool_simple(
+                lambda: tool_live_gdacs(
+                    a.get("levels", "Green;Orange;Red"),
+                    _safe_int(a.get("limit", 150), 150))),
+            "live_iss":           lambda a: self._tool_simple(
+                lambda: tool_live_iss()),
+            "live_radar":         lambda a: self._tool_simple(
+                lambda: tool_live_radar()),
+            "live_alerts":        lambda a: self._tool_simple(
+                lambda: tool_live_alerts(
+                    a.get("area", "CA"), _safe_int(a.get("limit", 120), 120))),
             "live_fold":          lambda a: self._tool_simple(
                 lambda: tool_live_fold(
                     a.get("record", a.get("feed", a.get("result"))),

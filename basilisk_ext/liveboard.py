@@ -30,6 +30,7 @@ Same contract as every other module in basilisk_ext:
 from __future__ import annotations
 
 import json
+import math
 import os
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -94,8 +95,10 @@ def build_map_html() -> str:
                 "assets/app/liveboard/ to ~/.local/share/basilisk/liveboard/), "
                 "or copy them there by hand.</p></body>")
     try:
-        js = open(leaflet_js, encoding="utf-8").read()
-        css = open(leaflet_css, encoding="utf-8").read()
+        with open(leaflet_js, encoding="utf-8") as _f:
+            js = _f.read()
+        with open(leaflet_css, encoding="utf-8") as _f:
+            css = _f.read()
     except Exception as e:
         return (f"<!doctype html><body style='background:#0f0f13;color:#ddd;"
                 f"padding:24px'>Could not read Leaflet assets: {e}</body>")
@@ -221,6 +224,48 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
 .mk-quake{color:#ff8c42}.mk-fire{color:#ff3b1f}.mk-radio{color:#b388ff}
 .mk-cam{color:#41f59b}.mk-launch{color:#ff9de2}.mk-cyc{color:#ffd23f}
 .mk-lock{color:#fff;box-shadow:0 0 0 2px var(--acc),0 0 16px var(--acc)}
+#map{position:absolute;inset:0;background:#04060a;transition:filter .25s}
+#map.bright{filter:brightness(var(--br,1.15)) contrast(1.08) saturate(1.15)}
+.mk-gdacs{color:#ff7043}.mk-iss{color:#7cf7ff}.mk-alert{color:#ffd84d}
+.mk-you{color:#ffffff}
+#lookwrap{background:var(--glass);border:1px solid var(--line);border-radius:14px;
+  padding:10px 12px;backdrop-filter:blur(12px)}
+#lookwrap h4{margin:0 0 8px;font-size:10px;letter-spacing:.2em;color:var(--dim);font-weight:600}
+#lookwrap .row{display:flex;gap:6px;margin-bottom:6px}
+#lookwrap .row > *{flex:1;min-width:0}
+.gvField{width:100%;box-sizing:border-box;background:rgba(6,11,20,.86);color:var(--ink);
+  border:1px solid var(--line);border-radius:9px;padding:7px 9px;font:inherit;font-size:11px;outline:none}
+.gvField:focus{border-color:var(--acc)}
+.gvField::placeholder{color:var(--dim);opacity:.75}
+.gvBtn{flex:0 0 auto;background:rgba(15,42,60,.8);color:var(--acc);border:1px solid var(--line);
+  border-radius:9px;padding:7px 10px;font:600 10px/1.1 ui-monospace,monospace;letter-spacing:.08em;
+  cursor:pointer;white-space:nowrap;transition:.15s}
+.gvBtn:hover{border-color:var(--acc);box-shadow:0 0 12px rgba(57,208,255,.25)}
+.gvBtn.on{background:var(--acc);color:#04121a;border-color:var(--acc)}
+.gvBtn.wide{flex:1}
+#brwrap{display:flex;align-items:center;gap:7px;background:var(--glass);border:1px solid var(--line);
+  border-radius:11px;padding:6px 9px;font-size:10px;color:var(--dim);letter-spacing:.08em}
+#brwrap input[type=range]{flex:1;accent-color:var(--acc);height:14px}
+#brwrap b{color:var(--ink);font-weight:600;min-width:34px;text-align:right;font-variant-numeric:tabular-nums}
+.shots{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.shot{display:block;width:100%;aspect-ratio:1.25;object-fit:cover;border:1px solid var(--line);
+  border-radius:9px;background:#000;cursor:pointer;transition:.15s}
+.shot:hover{border-color:var(--acc);box-shadow:0 0 14px rgba(57,208,255,.25)}
+#svbox{position:absolute;z-index:960;right:14px;top:60px;width:520px;max-width:46vw;
+  background:rgba(8,13,21,.95);border:1px solid var(--line);border-radius:16px;
+  padding:10px;display:none;backdrop-filter:blur(16px);box-shadow:0 18px 48px rgba(0,0,0,.6)}
+#svbox.on{display:block}
+#svhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;
+  font-size:10px;letter-spacing:.14em;color:var(--dim)}
+#svhead .x{cursor:pointer;color:var(--dim);font-size:14px}
+#svimg{display:block;width:100%;border-radius:10px;background:#000}
+.svctl{display:flex;gap:5px;align-items:center;margin-top:8px;flex-wrap:wrap}
+.svctl button{background:rgba(15,42,60,.8);color:var(--acc);border:1px solid var(--line);
+  border-radius:8px;padding:5px 9px;font:600 10px/1 ui-monospace,monospace;cursor:pointer}
+.svctl button:hover{border-color:var(--acc)}
+.svctl button.on{background:var(--acc);color:#04121a}
+.svctl input[type=range]{flex:1;accent-color:var(--acc)}
+#svnote{font-size:10px;color:var(--dim);margin-top:6px;line-height:1.5}
 </style></head>
 <body>
 <div id="map"></div>
@@ -233,10 +278,14 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
     <div class="chip" data-layer="flights"><span class="ic"></span>FLIGHTS <span class="n"></span></div>
     <div class="chip" data-layer="military"><span class="ic"></span>MILITARY <span class="n"></span></div>
     <div class="chip" data-layer="satellites"><span class="ic"></span>SATELLITES <span class="n"></span></div>
+    <div class="chip" data-layer="iss"><span class="ic"></span>ISS LIVE <span class="n"></span></div>
     <div class="chip" data-layer="quakes"><span class="ic"></span>QUAKES <span class="n"></span></div>
+    <div class="chip" data-layer="gdacs"><span class="ic"></span>DISASTERS <span class="n"></span></div>
+    <div class="chip" data-layer="alerts"><span class="ic"></span>NWS ALERTS <span class="n"></span></div>
     <div class="chip" data-layer="fires"><span class="ic"></span>FIRES <span class="n"></span></div>
     <div class="chip" data-layer="launches"><span class="ic"></span>LAUNCHES <span class="n"></span></div>
     <div class="chip" data-layer="weather"><span class="ic"></span>WEATHER <span class="n"></span></div>
+    <div class="chip" data-layer="radar"><span class="ic"></span>RAIN RADAR <span class="n"></span></div>
     <div class="chip" data-layer="cameras"><span class="ic"></span>CAMERAS <span class="n"></span></div>
     <div class="chip" data-layer="radio"><span class="ic"></span>RADIO <span class="n"></span></div>
   </div>
@@ -246,15 +295,50 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
     <div class="mode" data-mode="flir">FLIR</div>
     <div class="mode" data-mode="red">IR</div>
   </div>
+  <div id="brwrap"><span>BRIGHT</span>
+    <input id="bright" type="range" min="100" max="200" value="115" step="5" />
+    <b id="brval">1.15</b>
+  </div>
   <div id="bases">
     <div class="mode on" data-base="dark">DARK</div>
     <div class="mode" data-base="sat">SAT</div>
     <div class="mode" data-base="live">LIVE</div>
+    <div class="mode" data-base="eox">S2</div>
     <div class="mode" data-base="vector">VEC</div>
     <input id="liveday" class="dayin" type="text" placeholder="YYYY-MM-DD" title="satellite day (blank = latest)">
   </div>
+  <div id="lookwrap">
+    <h4>LOOKUP — LOOK INSIDE THE MAP</h4>
+    <div class="row">
+      <input id="gvField" class="gvField" placeholder="place, lat,lon or address" />
+      <button id="gvGo" class="gvBtn" onclick="probeLookup()">PROBE</button>
+    </div>
+    <div class="row">
+      <button class="gvBtn wide" onclick="openStreetView()">STREET VIEW</button>
+      <button class="gvBtn wide" onclick="openLiveSat()">SATELLITE</button>
+    </div>
+    <div class="row">
+      <button class="gvBtn wide" onclick="probeCameras()">CAMERAS HERE</button>
+      <button class="gvBtn wide" onclick="markHere()">MARK HERE</button>
+    </div>
+  </div>
 </div>
 <div id="topright"><b id="clock">--:--:--</b> UTC<br><span id="coords">--</span></div>
+<div id="svbox">
+  <div id="svhead"><span id="svtitle">STREET VIEW</span>
+    <span class="x" onclick="closeSV()">✕</span></div>
+  <img id="svimg" alt="" />
+  <div class="svctl">
+    <button onclick="turnSV(-45)">◀</button>
+    <button onclick="turnSV(45)">▶</button>
+    <button onclick="setFov(70)">WIDE</button>
+    <button onclick="setFov(30)">ZOOM</button>
+    <button onclick="stepSV(-1)" title="step back along the road">BACK</button>
+    <button onclick="stepSV(1)" title="step forward along the road">FWD</button>
+  </div>
+  <div id="svnote">Street View needs a Google Maps API key (free tier: 10,000 images/month).
+  Text it into the "GOOGLE KEY" field below; the key stays on this machine.</div>
+</div>
 <div id="status">Ready — click a layer to load it.</div>
 <div id="panel"><span class="close" onclick="LB.hidePanel()">✕</span>
   <h3 id="ptitle"></h3><div id="pbody"></div></div>
@@ -262,7 +346,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
 <script>
 L.Icon.Default.imagePath = "__IMG_BASE__/";
 const map = L.map('map', {worldCopyJump: true, zoomControl: false,
-                          attributionControl: true,
+                          attributionControl: true, maxZoom: 19,
                           preferCanvas: true}).setView([20, 0], 2);
 L.control.zoom({position:'bottomright'}).addTo(map);
 // Keyless, unwatermarked basemaps.  Esri's Canvas Dark Gray is the default
@@ -276,18 +360,21 @@ function gibsLayer(day){
   return L.tileLayer(
     'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/'
       + d + 'GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg',
-    {maxZoom: 9, minZoom: 0, maxNativeZoom: 9, attribution: '© NASA GIBS / NOAA VIIRS'});
+    {maxZoom: 19, minZoom: 0, maxNativeZoom: 9, attribution: '© NASA GIBS / NOAA VIIRS', crossOrigin: 'anonymous'});
 }
 const BASE = {
   dark: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
-    maxZoom: 16, attribution: '© Esri'
+    maxZoom: 19, attribution: '© Esri'
   }),
   sat: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-    maxZoom: 18, attribution: '© Esri, Maxar, Earthstar'
+    maxZoom: 19, attribution: '© Esri, Maxar, Earthstar'
   }),
   live: gibsLayer(''),
+  eox: L.tileLayer('https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/g/{z}/{y}/{x}.jpg', {
+    maxZoom: 19, attribution: '© EOX Sentinel-2 cloudless 2025 — CC BY-NC-SA 4.0'
+  }),
   vector: L.tileLayer('https://maps.wikimedia.org/osm-intl/{z}/{x}/{y}.png', {
-    maxZoom: 18, attribution: '© OpenStreetMap contributors, Wikimedia'
+    maxZoom: 19, attribution: '© OpenStreetMap contributors, Wikimedia'
   }),
 };
 let baseLayer = BASE.dark.addTo(map);
@@ -328,7 +415,8 @@ function groupFor(name){
 }
 const CLS = {'flights':'mk-plane','military':'mk-mil','satellites':'mk-sat',
   'quakes':'mk-quake','fires':'mk-fire','radio':'mk-radio','cameras':'mk-cam',
-  'launches':'mk-launch','weather':'mk-cyc'};
+  'launches':'mk-launch','weather':'mk-cyc','gdacs':'mk-gdacs','iss':'mk-iss',
+  'alerts':'mk-alert','you':'mk-you'};
 function iconFor(kind, size, isLocked){
   const cls = (CLS[kind] || 'mk-plane') + (isLocked ? ' mk-lock' : '');
   const px = Math.round(size || 9);
@@ -414,9 +502,15 @@ window.LB = {
     layerData[name] = features;
     for(const f of features){
       if(f.lat===null || f.lat===undefined || f.lon===null || f.lon===undefined) continue;
-      const size = name==='quakes' ? Math.max(6, Math.min(22, 4 + (f.mag||0)*2.5)) : 9;
+      // alerts with a real polygon draw as an outlined zone AND a centre point
+      if(name === 'alerts' && Array.isArray(f.polygon) && f.polygon.length >= 3){
+        L.polygon(f.polygon, {color:'#ffd84d', weight:1.5, fill:true, fillOpacity:.10}).addTo(g);
+      }
+      const size = name==='quakes' ? Math.max(6, Math.min(22, 4 + (f.mag||0)*2.5))
+                 : name==='iss' ? 18
+                 : name==='you' ? 14 : 9;
       const m = L.marker([f.lat, f.lon], {icon: iconFor(name, size), keyboard:false});
-      const props = Object.assign({}, f); delete props.lat; delete props.lon;
+      const props = Object.assign({}, f); delete props.lat; delete props.lon; delete props.polygon;
       m.on('click', () => lockOn(name, f, props, m));
       m.bindTooltip(esc(titleOf(name, f)), {direction:'top', offset:[0,-8],
         className:'lb-tt'});
@@ -437,6 +531,33 @@ window.LB = {
     if(el) el.classList.toggle('spin', !!on);
   },
   centerOn(lat, lon, z){ map.setView([lat, lon], z||9); },
+  setBright(v){
+    const c = document.getElementById('map');
+    const n = Math.max(1, Math.min(2, Number(v)||1.15));
+    c.style.setProperty('--br', n.toFixed(2));
+    c.classList.toggle('bright', n > 1.001);
+    const el = document.getElementById('brval');
+    if(el) el.textContent = n.toFixed(2);
+    const sl = document.getElementById('bright');
+    if(sl && Math.round(n*100) !== Number(sl.value)) sl.value = Math.round(n*100);
+  },
+  setRadar(frames, host){
+    if(window._radarTimers){ window._radarTimers.forEach(t => clearInterval(t)); window._radarTimers = null; }
+    if(window._radarLayer){ map.removeLayer(window._radarLayer); window._radarLayer = null; }
+    if(!frames || !frames.length) return;
+    const urls = frames.map(f => (host || 'https://tilecache.rainviewer.com') + f.path
+      + '/256/{z}/{x}/{y}/2/1_1.png');
+    let i = 0;
+    const setOne = idx => {
+      const lay = L.tileLayer(urls[idx], {opacity: .62, attribution: '© RainViewer'});
+      if(window._radarLayer) map.removeLayer(window._radarLayer);
+      window._radarLayer = lay.addTo(map);
+      window._radarIdx = idx;
+    };
+    setOne(urls.length - 1);
+    window._radarUrls = urls;
+    window._radarTimers = [setInterval(() => { i = (i+1) % urls.length; setOne(i); }, 900)];
+  }, 
   bindSearch(onSearch){ document.getElementById('search').addEventListener('keydown',
     e => { if(e.key==='Enter'){ onSearch(e.target.value.trim()); } }); },
   bindChips(onClick){
@@ -505,6 +626,108 @@ function tick(){
   setTimeout(tick, 1000);
 }
 tick();
+
+// ── brightness is a local view control: no host round-trip needed ──
+(function(){
+  const sl = document.getElementById('bright');
+  if(sl) sl.addEventListener('input', () => LB.setBright(Number(sl.value) / 100));
+  LB.setBright(1.15);
+})();
+
+// ── LOOK INSIDE THE MAP ──
+// Every one of these asks the host (from basilisk_ext.live / osint, through
+// the same web_read door) instead of touching the internet directly.  The
+// host answers with one message:
+//   {type:'look_result', kind:'streetview'|'satellite'|'cameras'|'mark', …}
+window._gvKey = '';
+function _post(o){ window.webkit.messageHandlers.lb.postMessage(JSON.stringify(o)); }
+function _gvTarget(){
+  const f = document.getElementById('gvField');
+  return f ? f.value.trim() : '';
+}
+function _parseLL(s){
+  const p = (s || '').replace(',', ' ').split(/\\s+/).filter(Boolean);
+  if(p.length >= 2){ const a = Number(p[0]), b = Number(p[1]);
+    if(isFinite(a) && isFinite(b) && Math.abs(a) <= 90 && Math.abs(b) <= 180) return [a, b]; }
+  return null;
+}
+function probeLookup(){
+  const q = _gvTarget();
+  const ll = _parseLL(q);
+  if(ll){ map.setView(ll, 15); _post({type:'look_mark', lat:ll[0], lon:ll[1], label:'target'}); return; }
+  if(q){ LB.status('resolving ' + q + '…');
+    _post({type:'look_search', q}); }
+}
+function openStreetView(){
+  const q = _gvTarget(); const ll = _parseLL(q);
+  const c = ll ? {lat:ll[0], lon:ll[1]} : map.getCenter();
+  _post({type:'look', kind:'streetview', q:q, lat:c.lat, lon:c.lng});
+}
+function openLiveSat(){ openSat(); }
+function openSat(){
+  const q = _gvTarget(); const ll = _parseLL(q);
+  const c = ll ? {lat:ll[0], lon:ll[1]} : map.getCenter();
+  _post({type:'look', kind:'satellite', q:q, lat:c.lat, lon:c.lng});
+}
+function probeCameras(){
+  const q = _gvTarget(); const ll = _parseLL(q);
+  const c = ll ? {lat:ll[0], lon:ll[1]} : map.getCenter();
+  _post({type:'look', kind:'cameras', q:q, lat:c.lat, lon:c.lng});
+}
+function markHere(){
+  const c = map.getCenter();
+  LB.setLayer('you', [{name:'Your target', lat:c.lat, lon:((c.lng+540)%360-180)}]);
+  LB.status('marked at ' + c.lat.toFixed(3) + ', ' + ((c.lng+540)%360-180).toFixed(3));
+}
+function closeSV(){ document.getElementById('svbox').classList.remove('on'); }
+let _svState = {lat:0, lon:0, heading:0, fov:70, prev:null, hasKey:false, camList:[]};
+function _svSetKeyField(){ const f = document.getElementById('gvField');
+  if(f && !_svState.hasKey) f.value = ''; }
+function setSVKey(key){ _svState.hasKey = !!key; _gvKey = key || ''; }
+function showSV(data){
+  const box = document.getElementById('svbox');
+  const img = document.getElementById('svimg');
+  const note = document.getElementById('svnote');
+  document.getElementById('svtitle').textContent = data.title || 'STREET VIEW';
+  box.classList.add('on');
+  if(data.image){ img.src = data.image; img.style.display = 'block'; }
+  else { img.style.display = 'none'; }
+  if(data.need_key){
+    note.innerHTML = 'Street View needs a Google Maps API key (free tier: 10,000 images/month). ' +
+      'Paste it here — it is stored only in your basilisk settings.' +
+      '<div class="svctl"><input id="svkeyin" class="gvField" placeholder="Paste Google Maps API key" />' +
+      '<button onclick="saveSVKey()">SAVE</button></div>';
+  } else if(data.note){
+    note.textContent = data.note;
+  }
+  if(data.lat !== undefined){ _svState.lat = data.lat; _svState.lon = data.lon; }
+  if(data.heading !== undefined) _svState.heading = data.heading;
+  if(data.fov !== undefined) _svState.fov = data.fov;
+  if(data.prev !== undefined) _svState.prev = data.prev;
+  if(data.cams !== undefined) _svState.camList = data.cams;
+}
+function saveSVKey(){
+  const el = document.getElementById('svkeyin');
+  const v = el ? el.value.trim() : '';
+  if(!v) return;
+  _post({type:'sv_key', key:v});
+  document.getElementById('svnote').textContent = 'Key saved — loading…';
+}
+function turnSV(delta){
+  _svState.heading = ((_svState.heading + delta) % 360 + 360) % 360;
+  _post({type:'look', kind:'streetview', lat:_svState.lat, lon:_svState.lon,
+         heading:_svState.heading, fov:_svState.fov});
+}
+function stepSV(dir){
+  _post({type:'look', kind:'streetview', lat:_svState.lat, lon:_svState.lon,
+         heading:_svState.heading, fov:_svState.fov, dir});
+}
+function setFov(v){ _svState.fov = v;
+  _post({type:'look', kind:'streetview', lat:_svState.lat, lon:_svState.lon,
+         heading:_svState.heading, fov:v}); }
+window.addEventListener('keydown', e => {
+  if(e.key === 'Escape') closeSV();
+});
 </script>
 </body></html>
 """
@@ -513,8 +736,9 @@ tick();
 class Layers:
     """Which layer chips are currently ON, and the label→layer mapping."""
 
-    NAMES = ("flights", "military", "satellites", "quakes", "fires",
-             "radio", "cameras", "weather", "launches")
+    NAMES = ("flights", "military", "satellites", "iss", "quakes", "gdacs",
+             "alerts", "fires", "launches", "weather", "radar", "cameras",
+             "radio")
 
     def __init__(self):
         self.active: Dict[str, bool] = {n: False for n in self.NAMES}
@@ -715,6 +939,38 @@ def _LiveBoardWindow(parent=None, host_fetch=None):
                 elif name == "launches":
                     r = _live.launches(limit=50, upcoming=True, fetch=fetcher)
                     features = r.get("launches", []) if r.get("ok") else []
+                elif name == "iss":
+                    r = _live.iss(fetch=fetcher)
+                    if r.get("ok"):
+                        p = r["position"]
+                        features = [{"name": "ISS (live)", "lat": p["lat"], "lon": p["lon"],
+                                     "altitude_km": r.get("altitude_km"),
+                                     "velocity_kmh": r.get("velocity_kmh"),
+                                     "visibility": r.get("visibility"),
+                                     "footprint_km": r.get("footprint_km"),
+                                     "timestamp": r.get("timestamp")}]
+                    label = f"ISS ({r.get('text', 'live')})"
+                elif name == "gdacs":
+                    r = _live.gdacs(fetch=fetcher, limit=150)
+                    features = r.get("alerts", []) if r.get("ok") else []
+                    label = f"GDACS ({r.get('count', 0)} alerts)"
+                elif name == "alerts":
+                    # NWS alerts: no polygon point for some, so they're still
+                    # useful to list even if no geometry
+                    r = _live.alerts(area="CA", fetch=fetcher, limit=120)
+                    features = r.get("alerts", []) if r.get("ok") else []
+                    label = f"NWS alerts ({r.get('count', 0)})"
+                elif name == "radar":
+                    r = _live.radar_frames(fetch=fetcher)
+                    frames = r.get("frames", []) if r.get("ok") else []
+                    def apply_radar(host=r.get("host", ""), fr=frames):
+                        js(f"LB.setRadar({json.dumps(fr)}, {json.dumps(host)});")
+                        js(f"LB.setChip(\"radar\", true);")
+                        set_status(f"rain radar: {len(fr)} frames")
+                        state["layers"].active["radar"] = bool(fr)
+                        return False
+                    GLib.idle_add(apply_radar)
+                    return
                 payload = json.dumps(features, default=str)
                 def apply():
                     js(f"LB.setLayer({json.dumps(name)}, {payload});")
@@ -734,6 +990,190 @@ def _LiveBoardWindow(parent=None, host_fetch=None):
 
         threading.Thread(target=worker, daemon=True).start()
 
+    def _look_center():
+        try:
+            st = state["layers"].center
+            return (float(st[0]), float(st[1]))
+        except Exception:
+            return (20.0, 0.0)
+
+    def _handle_look(data):
+        """The page's LOOK INSIDE controls: street view, live satellite image,
+        and cameras near a point.  All of it runs on a worker thread so the
+        map keeps moving while the fetch is in flight."""
+        import threading
+        kind = data.get("kind")
+        lat = data.get("lat")
+        lon = data.get("lon")
+        try:
+            lat, lon = float(lat), float(lon)
+        except Exception:
+            lat, lon = _look_center()
+
+        def worker():
+            try:
+                from basilisk_ext import live as _live
+                if kind == "streetview":
+                    _look_streetview(lat, lon, data.get("heading", 0),
+                                     data.get("fov", 70), data.get("dir", 0))
+                elif kind == "satellite":
+                    _look_satellite(lat, lon)
+                elif kind == "cameras":
+                    _look_cameras(lat, lon)
+            except Exception as e:                          # noqa: BLE001
+                def err():
+                    set_status(f"look failed: {type(e).__name__}: {e}")
+                    return False
+                GLib.idle_add(err)
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _load_key(name):
+        try:
+            import os as _os
+            from pathlib import Path as _P
+            f = _P(_os.path.expanduser("~/.local/share/basilisk")) / "live_keys.json"
+            if f.exists():
+                import json as _j
+                return str(_j.loads(f.read_text()).get(name, "") or "")
+        except Exception:
+            pass
+        return ""
+
+    def _save_api_key(name, value):
+        try:
+            import os as _os, json as _j
+            from pathlib import Path as _P
+            d = _P(_os.path.expanduser("~/.local/share/basilisk"))
+            d.mkdir(parents=True, exist_ok=True)
+            f = d / "live_keys.json"
+            cur = {}
+            if f.exists():
+                try:
+                    cur = _j.loads(f.read_text())
+                except Exception:
+                    cur = {}
+            cur[name] = value
+            f.write_text(_j.dumps(cur))
+            try: _os.chmod(f, 0o600)
+            except Exception: pass
+        except Exception:
+            pass
+
+    def _look_streetview(lat, lon, heading, fov, dir_step):
+        key = _load_key("google_maps_key")
+        if not key:
+            def need():
+                js("showSV({need_key:true, lat:" + f"{lat}, lon:{lon}" + "});")
+                set_status("street view: a Google Maps API key is needed (free tier)")
+                return False
+            GLib.idle_add(need)
+            return
+        # Metadata first (free, no quota): tells us if there is imagery and
+        # where the nearest panorama is; also gives the pano/snapshot link.
+        import urllib.parse as _up
+        # BACK/FWD: move ~25 m along the current heading and look again.  The
+        # Static API has no "links" call, so this is the honest approximation
+        # (the metadata call then snaps to the nearest panorama).
+        if dir_step:
+            rad = math.radians(float(heading or 0))
+            lat = lat + (25.0 / 111320.0) * math.cos(rad) * (1 if dir_step > 0 else -1)
+            lon = lon + (25.0 / (111320.0 * max(0.05, math.cos(math.radians(lat))))) \
+                * math.sin(rad) * (1 if dir_step > 0 else -1)
+        loc = f"{lat:.6f},{lon:.6f}"
+        murl = ("https://maps.googleapis.com/maps/api/streetview/metadata?location="
+                + _up.quote(loc) + "&source=outdoor&key=" + _up.quote(key))
+        mr = fetcher(murl)
+        t1 = mr.get("text", "") if isinstance(mr, dict) else ""
+        # Build image URL: 640x420, fov/heading as given.
+        iurl = ("https://maps.googleapis.com/maps/api/streetview?size=640x420&location="
+                + _up.quote(loc) + f"&heading={int(heading or 0)%360}&fov={int(fov or 70)}"
+                + "&pitch=0&source=outdoor&key=" + _up.quote(key))
+        ok = False
+        dt = None
+        try:
+            j1 = json.loads(t1)
+            ok = str(j1.get("status")) == "OK"
+            dt = j1.get("date")
+            mloc = j1.get("location") or {}
+            if mloc.get("lat") is not None:
+                lat, lon = float(mloc["lat"]), float(mloc["lng"])
+        except Exception:
+            pass
+        if not ok:
+            def noimg():
+                js("showSV(" + json.dumps({
+                    "title": "STREET VIEW — no imagery here",
+                    "lat": lat, "lon": lon,
+                    "note": "Google has no Street View panorama within 50 m of this point."}) + ");")
+                set_status("street view: no panorama here")
+                return False
+            GLib.idle_add(noimg)
+            return
+        def show():
+            payload = {"title": "STREET VIEW" + (f" · {dt}" if dt else ""),
+                       "image": iurl, "lat": lat, "lon": lon,
+                       "heading": heading, "fov": fov,
+                       "note": "Google Street View — imagery © Google. "
+                               "Static API: 10,000 free images/month."}
+            js("showSV(" + json.dumps(payload) + ");")
+            set_status("street view loaded")
+            return False
+        GLib.idle_add(show)
+
+    def _look_satellite(lat, lon):
+        """Open the live (NASA GIBS) satellite view at this point and report
+        what the satellites are looking at — the closest imagery day."""
+        def do():
+            js(f"LB.setView({lat}, {lon}, 14);")
+            js("document.querySelectorAll('.mode[data-base]').forEach(x => x.classList.toggle('on', x.dataset.base === 'live')); LB.setBase('live');")
+            js("showSV({title:'LIVE SATELLITE — NASA GIBS daily true-colour', lat:%f, lon:%f, note:'The map is showing the latest daily true-colour composite (VIIRS). Use the date field to jump to an archive day.'});" % (lat, lon))
+            set_status("live satellite view — daily composite")
+            return False
+        GLib.idle_add(do)
+
+    def _look_cameras(lat, lon):
+        from basilisk_ext import live as _live
+        # Brute-force any known camera catalog that is near enough: use the
+        # whole catalog and keep the nearest ones; the catalogs are 500-900
+        # entries so it is a single fetch each and the nearest search is
+        # cheap.
+        regions = ("caltrans_d3", "caltrans_d4", "caltrans_d5", "caltrans_d7",
+                   "caltrans_d8", "caltrans_d11", "london_tfl")
+        best = []
+        for reg in regions:
+            r = _live.cameras(reg, fetch=fetcher, limit=600)
+            if not r.get("ok"):
+                continue
+            for c in r.get("cameras", []):
+                clat, clon = c.get("lat"), c.get("lon")
+                if clat is None or clon is None:
+                    continue
+                d = _live.haversine(lat, lon, clat, clon).get("km", 99999)
+                if d < 250:
+                    best.append((d, c))
+        best.sort(key=lambda x: x[0])
+        nearest = [dict(c, distance_km=round(d, 1)) for d, c in best[:12]]
+        def show():
+            if not nearest:
+                js("showSV({title:'PUBLIC CAMERAS', note:'No public traffic camera in the verified catalogs is within 250 km of this point. Known catalogs: California DOT, London TfL.'});")
+                set_status("cameras here: none in range")
+                return False
+            rows = "".join(
+                "<a href='#' onclick=\"window._showCam(" + str(i) + ");return false;\">"
+                "<img class='shot' src='" + str(c.get("image") or "") + "' alt='' /></a>"
+                for i, c in enumerate(nearest[:6])
+            )
+            html = ("<div class='shots'>" + rows + "</div>")
+            payload = {"title": f"PUBLIC CAMERAS — {len(nearest)} near this point",
+                       "note": "Click a camera to open it full-size. Distances in km.",
+                       "cams": nearest}
+            js("showSV(" + json.dumps(payload) + ");")
+            # and put them on the map too, as a layer
+            js("LB.setLayer('cameras', " + json.dumps(nearest) + "); LB.setChip('cameras', true);")
+            set_status(f"cameras here: {len(nearest)} within 250 km")
+            return False
+        GLib.idle_add(show)
+
     def on_message(_ucm, message):
         """The page talks to us: layer toggle / search / centre requests."""
         try:
@@ -752,6 +1192,47 @@ def _LiveBoardWindow(parent=None, host_fetch=None):
         except Exception:
             return
         kind = data.get("type")
+        if kind == "look":
+            _handle_look(data)
+            return
+        if kind == "look_mark":
+            def mk():
+                js(f"LB.setLayer('you', [{{'name': 'target', 'lat': {float(data.get('lat',0))}, "
+                   f"'lon': {float(data.get('lon',0))}}}]);")
+                return False
+            GLib.idle_add(mk)
+            return
+        if kind == "look_search":
+            q = (data.get("q") or "").strip()
+            if q:
+                def w():
+                    try:
+                        from basilisk_ext import osint as _osint
+                        r = _osint.geocode(q, fetch=fetcher, limit=1)
+                        best = (r.get("results") or r.get("best") or [])
+                        if isinstance(best, list) and best:
+                            best = best[0]
+                        lat, lon = best.get("lat"), best.get("lon")
+                        if lat is not None:
+                            def go():
+                                js(f"LB.centerOn({float(lat)}, {float(lon)}, 15);")
+                                js(f"LB.setLayer('you', [{{'name': {json.dumps(q)}, "
+                                   f"'lat': {float(lat)}, 'lon': {float(lon)}}}]);")
+                                set_status(f"found {q}")
+                                return False
+                            GLib.idle_add(go)
+                    except Exception:
+                        pass
+                threading.Thread(target=w, daemon=True).start()
+            return
+        if kind == "sv_key":
+            key = (data.get("key") or "").strip()
+            if key:
+                _save_api_key("google_maps_key", key)
+                _handle_look({"kind": "streetview", "lat": _look_center()[0],
+                              "lon": _look_center()[1],
+                              "heading": 0, "fov": 70})
+            return
         if kind == "center":
             try:
                 st = state["layers"]

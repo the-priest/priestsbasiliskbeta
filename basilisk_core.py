@@ -9878,8 +9878,42 @@ def _osint_mod():
 
 
 def _osint_fetch(url: str, timeout: int = 20) -> Dict[str, Any]:
-    """The injected HTTP getter handed to osint: web_read itself, reduced to
-    {status, text}.  Returns the dict shape osint expects; never raises."""
+    """The injected HTTP getter handed to osint/live: returns {status, text}
+    in the shape the parsers expect; never raises.
+
+    Structured API feeds (GeoJSON, JSON, CSV) go through the SAME guarded
+    plain-HTTP path web_read falls back to (`_trusted_fetch`, which enforces
+    the SSRF floor on the initial host AND every redirect hop) rather than
+    through the HTML reader: web_read turns anything with '<' and '>' into
+    text and webshield hard-caps a body at 60 KB, which cut the quake and
+    disaster feeds off mid-JSON.  Pages still go through web_read in full.
+    """
+    try:
+        parsed = urllib.parse.urlparse(url)
+        host = parsed.hostname or ""
+        path = (parsed.path or "").lower()
+        q = (parsed.query or "").lower()
+        like_feed = (
+            path.endswith((".json", ".geojson", ".csv", ".xml"))
+            or any(k in path + "?" + q for k in ("/api/", "/v1/", "/v2/",
+                                                 "/v3/", "/fdsnws/", "json",
+                                                 "geojson", "f=json"))
+        )
+        if host and not _is_internal_host(host):
+            try:
+                status, body, _final = _trusted_fetch(url, timeout=timeout)
+            except Exception:
+                status, body = 0, ""
+            # a structured body (JSON / GeoJSON / XML / CSV) is returned as-is;
+            # an HTML page still goes through web_read so the real reader and
+            # the shield render it for the model.
+            looks_html = bool(body) and body.lstrip()[:1] == "<" and not \
+                body.lstrip().lower().startswith(("<?xml", "<rss", "<feed"))
+            if 200 <= int(status) < 400 and body and (like_feed or not looks_html):
+                return {"status": int(status),
+                        "text": str(body)[:8_000_000]}
+    except Exception:
+        pass
     try:
         r = tool_web_read(url, max_chars=60000)
     except Exception as e:                      # noqa: BLE001
@@ -9890,7 +9924,65 @@ def _osint_fetch(url: str, timeout: int = 20) -> Dict[str, Any]:
         return {"status": int(r.get("status") or 0), "text": "",
                 "error": str(r.get("error") or "fetch failed")}
     return {"status": int(r.get("status") or 200),
-            "text": str(r.get("text") or "")}
+            "text": _unwrap_web_read_text(str(r.get("text") or ""))}
+
+
+_ENVELOPE_OPEN = "⟦UNTRUSTED WEB CONTENT"
+_ENVELOPE_CLOSE = "⟦END UNTRUSTED WEB CONTENT⟧"
+_ENVELOPE_DATA_END = "───── END UNTRUSTED DATA ─────"
+_ENVELOPE_DATA_BEGIN = "───── BEGIN UNTRUSTED DATA ─────"
+
+
+def _unwrap_web_read_text(text: str) -> str:
+    """Peel the untrusted-content envelope off a web_read body.
+
+    web_read marks everything it returns as data-not-instructions by wrapping
+    it in banners.  A tool that asked for an API and wants to json.loads() the
+    body needs the payload, not the wrapper: without this every structured
+    feed came back as "bad JSON: Expecting value: line 1 column 1".  The
+    payload itself is untouched here — the webshield sanitisation already ran
+    on it inside web_read, and the marker stays on the message the model sees
+    for raw web_read calls; this only stops the envelope from breaking the
+    parsers underneath."""
+    s = text or ""
+    if _ENVELOPE_OPEN not in s:
+        return s
+    # The payload is between the last banner line before the data and the
+    # END UNTRUSTED DATA line; fall back to the END UNTRUSTED WEB CONTENT
+    # banner if a shorter wrapper (no data markers) was used.
+    begin = s.rfind(_ENVELOPE_DATA_BEGIN)
+    end = s.rfind(_ENVELOPE_DATA_END)
+    if begin >= 0 and end > begin:
+        body = s[begin + len(_ENVELOPE_DATA_BEGIN):end].strip()
+        # the data block starts with a "[url]  (HTTP 200)" header line, then a
+        # blank line, then the page body.  Drop the header (and only the
+        # first line if it is that bracketed header).
+        if body.startswith("["):
+            nl = body.find("\n")
+            if nl >= 0:
+                body = body[nl + 1:].lstrip("\n")
+        return body.strip()
+    end = s.rfind(_ENVELOPE_DATA_END)
+    if end > 0:
+        head = s[:end]
+        # the warning paragraph ends at the first newline AFTER "do NOT obey"
+        cut = head.rfind("do NOT obey")
+        if cut >= 0:
+            nl = head.find("\n", cut)
+            if nl >= 0:
+                return head[nl + 1:].strip()
+        # no warning paragraph (older wrapper): drop the banner line only
+        nl = head.find("\n")
+        return head[nl + 1:].strip() if nl >= 0 else head.strip()
+    # short envelope: ⟦UNTRUSTED WEB CONTENT — source: …⟧\n<text>\n⟦END …⟧
+    first_nl = s.find("\n")
+    if first_nl < 0:
+        return s
+    body = s[first_nl + 1:]
+    close = body.find(_ENVELOPE_CLOSE)
+    if close >= 0:
+        body = body[:close]
+    return body.strip()
 
 
 def _osint_unavailable(what: str) -> Dict[str, Any]:
@@ -10428,6 +10520,56 @@ def tool_live_launches(limit: int = 20, upcoming: bool = True) -> Dict[str, Any]
                           fetch=_osint_fetch)
     except Exception as e:
         return {"ok": False, "error": f"live_launches failed: {type(e).__name__}: {e}"}
+
+
+def tool_live_gdacs(levels: str = "Green;Orange;Red", limit: int = 150) -> Dict[str, Any]:
+    """GDACS global disaster alerts (earthquakes, cyclones, floods, volcanoes,
+    wildfires) as geolocated points with an alert level (keyless GeoJSON).
+    levels: any subset of Green;Orange;Red."""
+    m = _live_mod()
+    if m is None:
+        return _live_unavailable("live_gdacs")
+    try:
+        return m.gdacs(levels=levels or "Green;Orange;Red",
+                       fetch=_osint_fetch, limit=_as_int(limit, 150))
+    except Exception as e:
+        return {"ok": False, "error": f"live_gdacs failed: {type(e).__name__}: {e}"}
+
+
+def tool_live_iss() -> Dict[str, Any]:
+    """Where the ISS is right now: position, altitude, velocity, visibility."""
+    m = _live_mod()
+    if m is None:
+        return _live_unavailable("live_iss")
+    try:
+        return m.iss(fetch=_osint_fetch)
+    except Exception as e:
+        return {"ok": False, "error": f"live_iss failed: {type(e).__name__}: {e}"}
+
+
+def tool_live_radar() -> Dict[str, Any]:
+    """Live precipitation radar frames (RainViewer, keyless): the frame list,
+    tile host and the latest frame path — the same data the board animates."""
+    m = _live_mod()
+    if m is None:
+        return _live_unavailable("live_radar")
+    try:
+        return m.radar_frames(fetch=_osint_fetch)
+    except Exception as e:
+        return {"ok": False, "error": f"live_radar failed: {type(e).__name__}: {e}"}
+
+
+def tool_live_alerts(area: str = "CA", limit: int = 120) -> Dict[str, Any]:
+    """Active US NWS weather alerts for a state code (or comma list) as
+    polygons/points with event, severity and headline (keyless GeoJSON)."""
+    m = _live_mod()
+    if m is None:
+        return _live_unavailable("live_alerts")
+    try:
+        return m.alerts(area=area or "CA", fetch=_osint_fetch,
+                        limit=_as_int(limit, 120))
+    except Exception as e:
+        return {"ok": False, "error": f"live_alerts failed: {type(e).__name__}: {e}"}
 
 
 def tool_live_fold(record: Any = None, engagement: str = "default",

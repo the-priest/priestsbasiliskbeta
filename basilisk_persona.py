@@ -338,6 +338,10 @@ Two kinds of tool — ordering, not permission (you run both freely):
   <tool name="live_cameras">{"region": "london_tfl"}</tool>  // public traffic-camera catalogs: austin|caltrans|london_tfl|finland|ontario|bc|singapore|calgary
   <tool name="live_weather">{"lat": 51.5, "lon": -0.1}</tool>  // Open-Meteo forecast + active cyclones (NOAA/NHC)
   <tool name="live_launches">{}</tool>  // recent/upcoming rocket launches (Launch Library 2)
+  <tool name="live_gdacs">{"levels": "Orange;Red", "limit": 100}</tool>  // GDACS global disaster alerts (earthquake/cyclone/flood/volcano/fire)
+  <tool name="live_iss">{}</tool>  // the ISS right now: position, altitude, velocity, visibility
+  <tool name="live_radar">{}</tool>  // live precipitation radar frames (RainViewer tile host + paths)
+  <tool name="live_alerts">{"area": "CA"}</tool>  // active US NWS weather alerts as polygons/points
   <tool name="live_fold">{"record": <a live_* result>, "engagement": "default"}</tool>  // fold a live feed's records into the intel graph as nodes
   A live result is a snapshot at the time asked — say so ("as of HH:MMZ").
   A dead feed returns {ok:false, error}; carry on.  The menu's "Live board"
