@@ -1710,7 +1710,7 @@ SPECIALIST_GROUPS = {g: t for g, t in _TOOL_BUCKETS.items() if g != "core"}
 # tests/test_persona.py fails on the missing swap.
 _WEB_TIER_ARMED = '  ── (1c) LOOKUP — read a page; trusted auto, everything else on approval ──\n  web_read is tiered, enforced in code. TRUSTED (gov vuln DBs, vendor/distro\n  advisories, standards bodies, official language/tool docs, OWASP, PortSwigger,\n  Kali docs) fetches AUTOMATICALLY. EVERYTHING ELSE public — including\n  exploit-db, GitHub, Wikipedia, Stack Exchange and any other site — is\n  reachable after a ONE-TAP domain approval.\n  Internal / private / loopback / cloud-metadata addresses are REFUSED and no\n  approval overrides that (SSRF floor); redirects into them are refused too;\n  output is always shielded.\n  <tool name="web_read">{"url": "https://nvd.nist.gov/vuln/detail/CVE-2024-3094"}</tool>  // trusted → reads at once\n  <tool name="web_read">{"url": "https://github.com/foo/bar"}</tool>  // other public → one-tap approval\n  <tool name="web_sources">{}</tool>  // list the tiers\n'
 
-_WEB_TIER_LEASHED = '  ── (1c) LOOKUP — read a page; any public URL, directly ──\n  web_read is tiered in code, and LEASHED is the OPEN tier: ANY public URL is\n  fetched DIRECTLY — GitHub, Stack Exchange, Wikipedia, exploit-db, a vendor\n  blog, a forum thread. No approval, no allow-list, no asking first; he is in\n  the loop every turn, so research is unrestricted. Read the primary source\n  rather than hedging from memory, and read as many pages as the question\n  needs. (UNLEASHED holds non-trusted hosts behind a one-tap approval; not\n  this session.)\n  Internal / private / loopback / cloud-metadata addresses are REFUSED and no\n  approval overrides that (SSRF floor); redirects into them are refused too;\n  output is always shielded.\n  <tool name="web_read">{"url": "https://nvd.nist.gov/vuln/detail/CVE-2024-3094"}</tool>  // reads at once\n  <tool name="web_read">{"url": "https://github.com/foo/bar"}</tool>  // also reads at once, no approval\n  <tool name="web_sources">{}</tool>  // list the tiers\n'
+_WEB_TIER_LEASHED = '  ── (1c) LOOKUP — any public URL, read directly ──\n  LEASHED is the OPEN tier: ANY public URL (GitHub, Stack Exchange,\n  Wikipedia, exploit-db, any blog or forum) is fetched DIRECTLY. No approval,\n  no allow-list, no asking first; he is in the loop every turn. Read the\n  primary source rather than hedging from memory, as many pages as it takes.\n  (UNLEASHED gates non-trusted hosts; not this session.)\n  Internal / private / loopback / cloud-metadata addresses are REFUSED and no\n  approval overrides that (SSRF floor); redirects into them are refused too;\n  output is always shielded.\n  <tool name="web_read">{"url": "https://github.com/foo/bar"}</tool>  // reads at once\n'
 
 if _WEB_TIER_ARMED not in CORE_TOOLS_TEXT:          # pragma: no cover
     # No logger in this module (it imports nothing of Basilisk's by design),
@@ -1771,6 +1771,13 @@ def _group_index(unleashed: bool = True) -> str:
              % ("offensive" if unleashed else "workspace"),
              "Groups and their tools:"]
     _vis = _visible_groups(unleashed)
+    # Groups whose tool NAMES are not printed in the index: load_tools reveals
+    # them anyway, and their specs are long and self-describing. `offensive`
+    # alone was 295 tokens on every turn — the largest single line of the
+    # prompt — and the four OSINT/LIVE groups another ~50. The blurb still
+    # says what the group is for, which is what the model needs to decide to
+    # load it.
+    _NO_NAME_LIST = ("intel", "osint", "live", "offensive", "system")
     for g in ("system", "osint", "intel", "live", "offensive", "engagement", "code",
               "workspace", "benchmark", "desktop", "media"):
         if g in _vis:
@@ -1780,10 +1787,7 @@ def _group_index(unleashed: bool = True) -> str:
                     names.append(n)
             blurb = _GROUP_BLURB.get(g, "")
             lines.append(f"  · {g} — {blurb}")
-            # The intel group's specs are long and self-describing; listing all
-            # 15 tool names here costs ~80 tokens on EVERY turn and load_tools
-            # reveals them anyway. Keep the directory lean for that group only.
-            if names and g not in ("intel", "osint", "live"):
+            if names and g not in _NO_NAME_LIST:
                 lines.append(f"      tools: {', '.join(names)}")
     return "\n".join(lines)
 

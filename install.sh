@@ -184,9 +184,9 @@ LIVEBOARD_FILES=(leaflet.js leaflet.css images/layers.png images/layers-2x.png \
 # basilisk_ext sidecar modules — fetched in remote (curl|bash) mode so phones
 # and fresh boxes get the full toolset (headroom / verify / pentest plus the
 # memory/skills/foresight extensions), not just the core four files.
-EXT_FILES=(__init__.py bench.py browser.py codescan.py engage.py exploits.py extman.py foresight.py headroom.py mcp.py memory.py \
-           oracle.py juiceshop.py pentest.py reach.py research.py sandbox.py skills.py tasks.py verify.py webshield.py worker.py xbow.py \
-           zdayfind.py workspace.py recall.py unblock.py)
+EXT_FILES=(__init__.py bench.py browser.py codescan.py engage.py exploits.py extman.py foresight.py headroom.py intel.py live.py \
+           liveboard.py mcp.py memory.py netboard.py netwatch.py oracle.py osint.py juiceshop.py pentest.py reach.py research.py \
+           sandbox.py skills.py tasks.py verify.py webshield.py worker.py xbow.py zdayfind.py workspace.py recall.py unblock.py)
 # THE BETA REPO'S INSTALLER MUST DEFAULT TO THE BETA REPO.
 # This file lives in priestsbasiliskbeta and defaulted to PriestsBasilisk — the
 # STABLE repo — so running it from a beta checkout silently fetched stable and
@@ -1210,6 +1210,36 @@ else
   fi
 fi
 
+OPENCODE_KEY_TO_WRITE=""
+step "OpenCode Models API key (optional — free models)"
+# Second registered chat provider (basilisk_core.PROVIDERS).  The free tier is
+# gated to the OpenCode client, but Basilisk speaks the same OpenAI shape, so
+# a key is all it takes; no key just means the provider cannot be selected.
+if [ -n "${OPENCODE_API_KEY:-}" ]; then
+  OPENCODE_KEY_TO_WRITE="${OPENCODE_API_KEY}"
+  ok "using OPENCODE_API_KEY from environment"
+elif [ -f "${CONFIG_DIR}/settings.json" ] \
+     && python3 -c "import json; d=json.load(open('${CONFIG_DIR}/settings.json')); exit(0 if d.get('opencode_api_key') else 1)" 2>/dev/null; then
+  ok "existing OpenCode key preserved in settings"
+elif [ $NO_PROMPT -eq 1 ] || [ ! -t 0 ]; then
+  say "no OpenCode key — optional, add one in Settings → Backends to use its free models"
+else
+  echo
+  echo "  Optional.  A second chat provider with FREE zero-retention models"
+  echo "  (DeepSeek-V4.1-Flash, GLM-5.3-Flash).  Get a key at"
+  echo "    https://opencode.ai/auth"
+  echo "  Press ENTER to skip — SiliconFlow stays the default."
+  echo
+  printf "  OpenCode API key: "
+  read -r USER_OPENCODE_KEY
+  if [ -n "${USER_OPENCODE_KEY}" ]; then
+    OPENCODE_KEY_TO_WRITE="${USER_OPENCODE_KEY}"
+    ok "OpenCode key captured"
+  else
+    say "skipped — OpenCode stays unconfigured"
+  fi
+fi
+
 GROQ_KEY_TO_WRITE=""
 if [ $SKIP_GROQ -eq 0 ]; then
   step "Groq API key (optional — speech-to-text only)"
@@ -1246,12 +1276,14 @@ SETTINGS_FILE="${CONFIG_DIR}/settings.json"
 SETTINGS_FILE_PATH="${SETTINGS_FILE}" \
 NEW_GROQ_KEY="${GROQ_KEY_TO_WRITE}" \
 NEW_SF_KEY="${SF_KEY_TO_WRITE}" \
+NEW_OPENCODE_KEY="${OPENCODE_KEY_TO_WRITE}" \
 INSTALL_DIR_PATH="${INSTALL_DIR}" \
 python3 - <<'PYEOF'
 import json, os, sys
 settings_file = os.environ['SETTINGS_FILE_PATH']
 new_groq_key  = os.environ.get('NEW_GROQ_KEY', '')
 new_sf_key    = os.environ.get('NEW_SF_KEY', '')
+new_opencode_key = os.environ.get('NEW_OPENCODE_KEY', '')
 install_dir   = os.environ.get('INSTALL_DIR_PATH', '')
 
 # Source of truth: basilisk_core.DEFAULT_SETTINGS from the freshly-installed code.
@@ -1318,6 +1350,8 @@ if new_sf_key:
     out['siliconflow_api_key'] = new_sf_key
 if new_groq_key:
     out['groq_api_key'] = new_groq_key
+if new_opencode_key:
+    out['opencode_api_key'] = new_opencode_key
 
 os.makedirs(os.path.dirname(settings_file), exist_ok=True)
 with open(settings_file, "w") as f:

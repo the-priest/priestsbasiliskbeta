@@ -1,3 +1,25 @@
+# v1.2.4.1
+
+**The boards release — the cockpit Live board, live satellite imagery, live
+cameras, and the Network board for the local LAN.**
+
+- **Live board** (`basilisk_ext/liveboard.py`): dark cockpit HUD, click-to-lock
+  with range ring and a telemetry card, sensor modes OPTIC / NVG / FLIR / IR,
+  four basemaps (DARK / SAT / LIVE daily VIIRS via NASA GIBS / VEC), ~720
+  Caltrans cameras and ~890 London TfL JamCams with the static image shown in
+  the card, flown-in parallel so a layer loads in seconds.
+- **Network board** (`basilisk_ext/netboard.py` + `netwatch.py`): private-LAN
+  survey from inside — interfaces, gateway, ARP/ICMP sweep, mDNS, OUI vendor,
+  port/banner fingerprint, per-subnet NEW/GONE history — as a radar view with
+  class filters, device cards, RESCAN and DEEP SCAN. Scan history lives in
+  `~/.local/share/basilisk/netwatch/`, never in git.
+- **Fixed**: the Leaflet bundle is now shipped by `install.sh` and declared in
+  the packaging (a remote install opened "assets missing"); `sandbox.py`'s
+  `RLIMIT_NPROC` clamp (64) no longer counts against the whole desktop UID, so
+  the bwrap tier runs again on a busy machine; the installer asks for the
+  OpenCode key as well as SiliconFlow; the `live_cameras` region list matches
+  its docstring (`london_tfl` restored).
+
 # v1.2.4.0
 
 **The God's-Eye release — a live global picture inside Basilisk.**

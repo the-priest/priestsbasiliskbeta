@@ -202,7 +202,7 @@ except Exception as _ve:  # noqa
 
 APP_ID  = "org.thepriest.basilisk"
 APP_NAME = "Basilisk"
-VERSION = "1.2.4.0"
+VERSION = "1.2.4.1"
 
 
 def _clip(s, n: int) -> str:

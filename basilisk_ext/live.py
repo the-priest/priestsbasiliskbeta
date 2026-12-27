@@ -754,7 +754,22 @@ CAMERA_REGIONS = {
     "caltrans_d10": "https://cwwp2.dot.ca.gov/data/d10/cctv/cctvStatusD10.json",
     "caltrans_d11": "https://cwwp2.dot.ca.gov/data/d11/cctv/cctvStatusD11.json",
     "caltrans_d12": "https://cwwp2.dot.ca.gov/data/d12/cctv/cctvStatusD12.json",
+    # Transport for London JamCams (verified keyless; ~890 cams, lat/lon at the
+    # top level and imageUrl inside additionalProperties[{key, value}]).
+    "london_tfl":   "https://api.tfl.gov.uk/Place/Type/JamCam",
 }
+
+
+# TfL JamCam rows carry their image and availability as
+# {"additionalProperties": [{"key": "imageUrl", "value": ...}, ...]}.
+def _tfl_props(row: Dict[str, Any]) -> Dict[str, str]:
+    out: Dict[str, str] = {}
+    props = row.get("additionalProperties")
+    if isinstance(props, list):
+        for p in props:
+            if isinstance(p, dict) and p.get("key"):
+                out[str(p["key"])] = str(p.get("value", ""))
+    return out
 
 
 def _normalize_camera(region: str, row: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -778,6 +793,10 @@ def _normalize_camera(region: str, row: Dict[str, Any]) -> Optional[Dict[str, An
             "lat": lat, "lon": lon,
             "image": img, "source": f"camera:{region}",
         }
+    # TfL JamCam: image + availability live in additionalProperties.
+    _props = _tfl_props(row) if isinstance(row.get("additionalProperties"), list) else {}
+    if _props.get("available", "true").lower() == "false":
+        return None
     lat = _num(row.get("lat") or row.get("latitude") or row.get("Latitude"))
     lon = _num(row.get("lon") or row.get("longitude") or row.get("Longitude"))
     # Some catalogs nest coordinates.
@@ -793,9 +812,11 @@ def _normalize_camera(region: str, row: Dict[str, Any]) -> Optional[Dict[str, An
         return None
     return {
         "id": str(row.get("id") or row.get("cameraId") or row.get("name") or ""),
-        "name": row.get("name") or row.get("locationName") or row.get("title"),
+        "name": row.get("name") or row.get("commonName") or row.get("locationName")
+                or row.get("title"),
         "lat": lat, "lon": lon,
-        "image": row.get("image") or row.get("imageUrl") or row.get("url"),
+        "image": (row.get("image") or row.get("imageUrl")
+                  or _props.get("imageUrl") or row.get("url")),
         "source": f"camera:{region}",
     }
 
