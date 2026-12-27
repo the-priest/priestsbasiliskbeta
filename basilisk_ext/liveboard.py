@@ -43,18 +43,27 @@ def _here() -> str:
 
 
 def _asset_dirs() -> List[str]:
+    """Every place the Leaflet bundle may live, most-specific first.
+
+    The board must work from a plain install (~/.local/share/basilisk, flat):
+    install.sh copies `assets/app/liveboard/` to `${INSTALL_DIR}/liveboard/`,
+    which is the first entry below.  The repo layout (`assets/app/liveboard`)
+    is what a dev checkout and the wheel use.
+    """
     root = os.path.dirname(_here())
     dirs = [
         os.path.expanduser("~/.local/share/basilisk/liveboard"),
-        os.path.expanduser("~/.local/share/basilisk"),
         os.path.join(root, "assets", "app", "liveboard"),
-        os.path.join(root, "assets", "app"),
+        os.path.join(root, "liveboard"),
         os.path.join(_here(), "liveboard"),
+        os.path.expanduser("~/.local/share/basilisk"),
+        os.path.join(root, "assets", "app"),
+        os.path.join(root, "assets"),
     ]
     try:
         import basilisk_assets                                  # type: ignore
-        p = os.path.join(os.path.dirname(os.path.abspath(basilisk_assets.__file__)),
-                         "liveboard")
+        p = os.path.dirname(os.path.abspath(basilisk_assets.__file__))
+        dirs.insert(1, os.path.join(p, "liveboard"))
         dirs.append(p)
     except Exception:
         pass
@@ -81,8 +90,9 @@ def build_map_html() -> str:
         return ("<!doctype html><meta charset='utf-8'><body style='background:#0f0f13;"
                 "color:#ddd;font-family:sans-serif;padding:24px'>"
                 "<h2>Live board assets missing</h2><p>leaflet.js / leaflet.css "
-                "were not found under assets/app/liveboard/. Reinstall or copy "
-                "them there.</p></body>")
+                "were not found. Re-run install.sh (it copies "
+                "assets/app/liveboard/ to ~/.local/share/basilisk/liveboard/), "
+                "or copy them there by hand.</p></body>")
     try:
         js = open(leaflet_js, encoding="utf-8").read()
         css = open(leaflet_css, encoding="utf-8").read()
@@ -833,9 +843,16 @@ def _LiveBoardWindow(parent=None, host_fetch=None):
     toolbar.set_vexpand(True)
     win.set_content(toolbar)
 
-    # Load the page from the bundled assets.
+    # Load the page from the bundled assets.  The base URL must be a real
+    # directory that holds the Leaflet bundle (images/ is what the CSS and
+    # L.Icon.Default.imagePath fetch), so resolve the bundle directory instead
+    # of assuming this module lives one level under assets/app/ — an installed
+    # copy lives in ~/.local/share/basilisk/basilisk_ext/, where dirname(_here())
+    # is NOT an existing directory.
     html = build_map_html()
-    wv.load_html(html, "file://" + os.path.dirname(_here()) + "/")
+    _leaflet_js = _find("leaflet.js")
+    _base_dir = os.path.dirname(_leaflet_js) if _leaflet_js else _here()
+    wv.load_html(html, "file://" + os.path.abspath(_base_dir) + "/")
 
     # Keep a reference and make sure closing the window doesn't crash anything.
     def on_close(*_a):

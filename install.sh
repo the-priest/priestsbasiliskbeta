@@ -175,6 +175,12 @@ ASSET_DIR="assets/app"
 OPTIONAL_ART=(org.thepriest.basilisk.svg basilisk-dragon.svg basilisk-watermark.png basilisk-backdrop.jpg basilisk-cross.svg basilisk-avatar.png basilisk-logo.png basilisk-priest.png basilisk-sigil.svg basilisk-btn-settings.png basilisk-btn-bell.png basilisk-btn-terminal.png basilisk-btn-minimise.png basilisk-btn-close.png basilisk-btn-expand.png basilisk-btn-attach.png basilisk-btn-camera.png basilisk-btn-suggest.png basilisk-btn-sound.png basilisk-btn-unleash.png)
 OPTIONAL_FILES=(basilisk_btn_art.py)
 for _a in "${OPTIONAL_ART[@]}"; do OPTIONAL_FILES+=("${ASSET_DIR}/${_a}"); done
+# The Live board bundle: Leaflet JS/CSS + the marker/layer images it draws
+# with.  Nested under assets/app/liveboard/ in the repo and laid down as
+# ${INSTALL_DIR}/liveboard/ by the install step, so the remote path has to
+# fetch each file into ${TMP}/liveboard/ (see the curl loop below).
+LIVEBOARD_FILES=(leaflet.js leaflet.css images/layers.png images/layers-2x.png \
+                 images/marker-icon.png images/marker-icon-2x.png images/marker-shadow.png)
 # basilisk_ext sidecar modules — fetched in remote (curl|bash) mode so phones
 # and fresh boxes get the full toolset (headroom / verify / pentest plus the
 # memory/skills/foresight extensions), not just the core four files.
@@ -767,6 +773,22 @@ else
     # rest of the script is untouched by the reorganisation.
     curl -fsSL "$url" -o "${TMP}/$(basename "${f}")" 2>/dev/null || true
   done
+  # Live board assets: keep the directory shape (liveboard/images/...) so the
+  # copy step lands them as ${INSTALL_DIR}/liveboard/ just like a local
+  # checkout.  Best-effort like the art above — a missing board must not fail
+  # the install, it just leaves the Live board without its map.
+  mkdir -p "${TMP}/liveboard/images"
+  for f in "${LIVEBOARD_FILES[@]}"; do
+    url="https://raw.githubusercontent.com/${GITHUB_REPO}/${GITHUB_BRANCH}/${ASSET_DIR}/liveboard/${f}"
+    curl -fsSL "$url" -o "${TMP}/liveboard/${f}" 2>/dev/null || true
+  done
+  if [ -s "${TMP}/liveboard/leaflet.js" ] && [ -s "${TMP}/liveboard/leaflet.css" ]; then
+    mkdir -p "${TMP}/${ASSET_DIR}"
+    cp -r "${TMP}/liveboard" "${TMP}/${ASSET_DIR}/liveboard"
+  else
+    warn "could not fetch live board assets — the Live board will not render"
+    rm -rf "${TMP}/liveboard"
+  fi
   # Sidecar (basilisk_ext): fetch the whole package so remote installs get the
   # headroom / verify / pentest features and the optional extensions, not
   # just the core.  Best-effort and self-guarding — if the package __init__
@@ -926,6 +948,25 @@ PYEOF
   else
     warn "basilisk_ext has a syntax error — skipping it; Basilisk will run without extensions"
   fi
+fi
+
+# ── 7a3. Install the board assets (Live board / Leaflet + marker images) ──
+# liveboard.py looks for leaflet.js, leaflet.css and images/* in
+# ${INSTALL_DIR}/liveboard/ (see _asset_dirs there).  Without them the Live
+# board opens on a "assets missing" page, which is exactly what a fresh
+# install.sh install used to do: assets/app/liveboard/ was in the repo and
+# the wheel but no install list ever copied it.
+if [ -d "${SRC_DIR}/${ASSET_DIR}/liveboard" ]; then
+  if [ -s "${SRC_DIR}/${ASSET_DIR}/liveboard/leaflet.js" ] && \
+     [ -s "${SRC_DIR}/${ASSET_DIR}/liveboard/leaflet.css" ]; then
+    mkdir -p "${INSTALL_DIR}/liveboard"
+    cp -r "${SRC_DIR}/${ASSET_DIR}/liveboard/." "${INSTALL_DIR}/liveboard/"
+    ok "live board assets installed at ${INSTALL_DIR}/liveboard"
+  else
+    warn "live board assets incomplete in ${SRC_DIR}/${ASSET_DIR}/liveboard — skipping them"
+  fi
+else
+  warn "live board assets not found (assets/app/liveboard) — the Live board will not render"
 fi
 
 # ── 7b. Install the icon (INLINE — guaranteed to exist) ───────────
