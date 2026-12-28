@@ -112,241 +112,552 @@ def build_map_html() -> str:
                           .replace("__IMG_BASE__", img_uri)
 
 
-_PAGE_TEMPLATE = """<!doctype html>
+_PAGE_TEMPLATE = r"""<!doctype html>
 <html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Basilisk Live Board</title>
+<title>God's Eye View — Live Board</title>
 <style>__LEAFLET_CSS__
 :root{
-  /* Recon: warm signal amber on cool ink (matches godseyeview.ai recon-theme.css) */
+  /* Recon: warm signal amber on cool ink (the God's Eye View recon-theme) */
   --bg:#07090c; --panel:#0c1016; --raised:#121a23; --well:#0a0e14;
-  --glass:rgba(12,16,22,.88); --line:rgba(148,168,190,.16);
-  --hair:rgba(148,168,190,.12); --hair2:rgba(148,168,190,.26);
+  --glass:rgba(12,16,22,.88); --glass-strong:rgba(10,14,20,.95);
+  --line:rgba(148,168,190,.16); --hair:rgba(148,168,190,.10); --hair2:rgba(148,168,190,.28);
   --ink:#e6edf3; --dim:rgba(178,196,214,.62); --dim2:rgba(214,226,238,.76);
   --acc:#f0a63c; --acc-dim:rgba(240,166,60,.16); --acc-glow:rgba(240,166,60,.34);
-  --acc2:#ff5d5d; --ok:#4fe3a1; --steel:#6fb6e8; --warn:#f0a63c;
-  --ink-on:#14100a;
+  --acc2:#ff5d5d; --ok:#4fe3a1; --steel:#6fb6e8; --violet:#c89bff; --lime:#b6f04a;
+  --yellow:#f2e35c; --blue:#5f8bff; --warn:#f0a63c; --ink-on:#14100a;
+  --sans:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --mono:'JetBrains Mono',ui-monospace,'Cascadia Code','SF Mono',Consolas,monospace;
+  --shadow:0 14px 34px rgba(0,0,0,.5),0 1px 2px rgba(0,0,0,.4);
+  --spec:inset 0 1px 0 rgba(214,230,246,.07);
 }
+*{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
-  font-family:"JetBrains Mono",ui-monospace,"Cascadia Code",Consolas,
-    system-ui,sans-serif;overflow:hidden;user-select:none}
-#map{position:absolute;inset:0;background:#06080b}
+  font-family:var(--sans);overflow:hidden;user-select:none;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:0;padding:0}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+svg{display:block}
+.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;
+  stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ic.sm{width:13px;height:13px}
+
+/* ── map ── */
+#map{position:absolute;inset:0;background:#06080b;transition:filter .25s}
 #map.flir{filter:invert(1) hue-rotate(180deg) saturate(.4) contrast(1.35) brightness(1.05)}
 #map.nvg{filter:sepia(1) hue-rotate(65deg) saturate(4) contrast(1.25) brightness(1.1)}
 #map.crt{filter:contrast(1.2) saturate(1.3) brightness(1.05)}
 #map.red{filter:sepia(1) hue-rotate(-45deg) saturate(5) contrast(1.3)}
+#map.bright{filter:brightness(var(--br,1.15)) contrast(1.08) saturate(1.15)}
 #scan{position:absolute;inset:0;z-index:500;pointer-events:none;opacity:0;
   transition:opacity .25s;background:
-  repeating-linear-gradient(0deg,rgba(0,0,0,.16) 0 1px,transparent 1px 3px)}
+  repeating-linear-gradient(0deg,rgba(0,0,0,.14) 0 1px,transparent 1px 3px)}
 #scan.on{opacity:1}
 #scan:after{content:"";position:absolute;left:0;right:0;height:120px;
-  background:linear-gradient(180deg,transparent,rgba(240,166,60,.08),transparent);
+  background:linear-gradient(180deg,transparent,rgba(240,166,60,.07),transparent);
   animation:sweep 7s linear infinite}
 @keyframes sweep{0%{top:-120px}100%{top:100%}}
-#hud{position:absolute;z-index:900;left:14px;top:14px;bottom:14px;width:252px;
-  display:flex;flex-direction:column;gap:10px;pointer-events:none}
-#hud > *{pointer-events:auto}
-.brand{display:flex;align-items:center;gap:10px;padding:10px 12px;
-  background:var(--glass);border:1px solid var(--line);border-radius:14px;
-  backdrop-filter:blur(14px)}
-.brand .dot{width:9px;height:9px;border-radius:50%;background:var(--acc);
-  box-shadow:0 0 12px var(--acc);animation:pulse 1.8s ease-in-out infinite}
-@keyframes pulse{50%{opacity:.35}}
-.brand b{font-size:13px;letter-spacing:.16em;font-weight:700}
-.brand small{display:block;color:var(--dim);font-size:10px;letter-spacing:.1em}
-#search{width:100%;box-sizing:border-box;background:rgba(10,14,20,.92);
-  border:1px solid var(--line);color:var(--ink);border-radius:12px;
-  padding:9px 12px;font:inherit;font-size:12px;outline:none}
-#search:focus{border-color:var(--acc);box-shadow:0 0 0 2px rgba(240,166,60,.20)}
-#layers{display:flex;flex-direction:column;gap:5px;overflow:auto;flex:1;
-  padding:2px}
-.chip{display:flex;align-items:center;gap:9px;background:var(--glass);
-  border:1px solid var(--line);border-radius:11px;padding:8px 11px;
-  font-size:12px;letter-spacing:.03em;cursor:pointer;transition:.16s;
-  backdrop-filter:blur(12px)}
-.chip:hover{border-color:rgba(240,166,60,.55);transform:translateX(2px)}
-.chip .ic{width:8px;height:8px;border-radius:50%;background:rgba(148,168,190,.35);
-  flex:0 0 auto;transition:.2s}
-.chip.on{border-color:var(--acc);background:rgba(240,166,60,.14);
-  box-shadow:0 0 18px rgba(240,166,60,.16)}
-.chip.on .ic{background:var(--acc);box-shadow:0 0 9px var(--acc)}
-.chip .n{margin-left:auto;color:var(--dim);font-size:11px;
-  font-variant-numeric:tabular-nums}
-.chip.on .n{color:var(--acc)}
-.chip.spin .ic{animation:pulse .7s ease-in-out infinite}
+#vignette{position:absolute;inset:0;z-index:400;pointer-events:none;
+  background:radial-gradient(ellipse 85% 80% at 50% 50%,transparent 55%,rgba(3,5,8,.55) 100%)}
 
-#modes,#bases{display:flex;gap:5px}
-#layers{flex:1 1 auto;min-height:0}
-#hud{display:grid;grid-template-rows:auto auto 1fr auto auto;gap:10px;
-  align-content:start}
-#hud > .brand{}
-.mode{flex:1;text-align:center;font-size:10px;letter-spacing:.08em;
-  padding:7px 0;border-radius:9px;border:1px solid var(--line);
-  background:var(--glass);color:var(--dim);cursor:pointer;transition:.15s}
-.mode:hover{color:var(--ink)}
-.mode.on{color:var(--ink-on);background:var(--acc);border-color:var(--acc);
-  font-weight:700}
-.dayin{width:104px;background:rgba(10,14,20,.9);color:var(--ink);
-  border:1px solid var(--line);border-radius:8px;padding:5px 7px;
-  font:600 10px/1 ui-monospace,monospace;letter-spacing:.05em;outline:none}
-.dayin:focus{border-color:var(--acc)}
+/* ── glass surface ── */
+.glass{background:var(--glass);border:1px solid var(--line);border-radius:6px;
+  box-shadow:var(--spec),var(--shadow);backdrop-filter:blur(12px) saturate(1.2)}
+.lbl{font:600 10px/1 var(--sans);letter-spacing:.16em;color:var(--dim);
+  text-transform:uppercase;white-space:nowrap}
+
+/* ── HUD corner brackets ── */
+.hud-corner{position:fixed;z-index:900;pointer-events:none}
+.hud-corner > *{pointer-events:auto}
+.hud-corner::before{content:"";position:absolute;width:14px;height:14px;
+  border-color:rgba(240,166,60,.7);border-style:solid;pointer-events:none}
+#hud-tl{left:36px;top:32px;display:flex;flex-direction:column;gap:16px}
+#hud-tl::before{top:-14px;left:-22px;border-width:1.5px 0 0 1.5px}
+#hud-tr{right:36px;top:32px;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+#hud-tr::before{top:-14px;right:-22px;border-width:1.5px 1.5px 0 0}
+#hud-bl{left:36px;bottom:22px;display:flex;flex-direction:column;gap:4px}
+#hud-bl::before{bottom:-14px;left:-22px;border-width:0 0 1.5px 1.5px}
+#hud-br{right:36px;bottom:22px;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+#hud-br::before{bottom:-14px;right:-22px;border-width:0 1.5px 1.5px 0}
+
+/* ── title bar ── */
+#title-bar{position:relative;pointer-events:none}
+#title-bar .title-glow{position:absolute;top:-26px;left:-24px;width:280px;height:110px;
+  background:radial-gradient(ellipse,var(--acc-dim) 0%,transparent 70%);
+  filter:blur(18px);opacity:.55;pointer-events:none}
+#title-bar h1{display:flex;align-items:center;gap:11px;margin:0;position:relative;
+  font:650 21px/1 var(--sans);letter-spacing:.22em;color:var(--ink);
+  text-shadow:0 1px 18px rgba(0,0,0,.8);white-space:nowrap}
+#title-bar .title-logo{width:40px;height:40px;flex:none;
+  filter:drop-shadow(0 0 10px rgba(240,166,60,.45))}
+#title-bar .title-logo svg{width:100%;height:100%}
+#title-bar .title-accent{color:var(--acc)}
+#title-bar .subtitle{margin:7px 0 0 51px;font:500 9px/1 var(--sans);
+  letter-spacing:.3em;color:var(--dim);text-transform:uppercase}
+
+/* HUD lines under the brand */
+.hud-lines{margin-left:13px;display:flex;flex-direction:column;gap:7px;
+  font:500 10.5px/1.2 var(--mono);letter-spacing:.11em;color:var(--dim2);
+  text-shadow:0 1px 4px rgba(0,0,0,.9);text-transform:uppercase}
+.hud-lines .amber{color:var(--acc);letter-spacing:.16em}
+.hud-lines .sub{color:var(--dim);letter-spacing:.1em}
+.hud-lines .caret{display:inline-block;width:6px;height:.95em;margin-left:6px;
+  vertical-align:-.12em;background:var(--acc);opacity:.9;animation:blink 1.1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+
+/* top-right: live clock + active style */
+.live-row{display:flex;align-items:center;gap:8px;font:600 12px/1 var(--mono);
+  letter-spacing:.1em;color:var(--ink);text-shadow:0 1px 4px rgba(0,0,0,.9);
+  font-variant-numeric:tabular-nums}
+.live-dot{width:7px;height:7px;border-radius:50%;background:var(--ok);
+  box-shadow:0 0 8px rgba(79,227,161,.6)}
+.style-indicator{display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+.style-indicator .indicator-label{font:500 9px/1 var(--sans);letter-spacing:.24em;color:var(--dim)}
+.style-indicator .indicator-value{font:600 14px/1 var(--sans);letter-spacing:.26em;
+  color:var(--acc);margin-right:-.26em}
+
+/* bottom readouts */
+.hud-readout{font:600 11.5px/1.5 var(--mono);letter-spacing:.1em;color:rgba(238,244,250,.94);
+  text-shadow:0 1px 4px rgba(0,0,0,.9);font-variant-numeric:tabular-nums}
+.hud-readout.dim{color:var(--dim);font-weight:500}
+.hud-credits{margin-top:3px;font:500 9px/1.4 var(--sans);letter-spacing:.06em;color:rgba(178,196,214,.45)}
+
+/* ── left rail ── */
+#rail{position:fixed;z-index:110;left:36px;top:clamp(170px,26vh,260px);
+  display:flex;align-items:flex-start;gap:8px}
+#rail-icons{display:flex;flex-direction:column;gap:4px;padding:6px;
+  border-radius:10px}
+.rail-btn{width:38px;height:38px;display:grid;place-items:center;border-radius:5px;
+  color:var(--dim2);transition:background .15s,color .15s}
+.rail-btn:hover{background:var(--raised);color:var(--ink)}
+.rail-btn.on{background:var(--acc-dim);color:var(--acc);box-shadow:inset 2px 0 0 var(--acc)}
+#rail-labels{width:150px;padding:8px 6px;display:flex;flex-direction:column;gap:2px}
+#rail-labels button{display:flex;align-items:center;gap:9px;width:100%;padding:8px 10px;
+  border-radius:5px;font:500 12px/1 var(--sans);letter-spacing:.02em;color:var(--dim2);
+  text-align:left;text-transform:uppercase}
+#rail-labels button:hover{background:var(--raised);color:var(--ink)}
+#rail-labels button.on{color:var(--acc);background:var(--acc-dim)}
+#rail-panel{display:none;width:296px;max-height:calc(100vh - 230px);overflow-y:auto;
+  padding:0 0 8px;border-radius:6px}
+#rail-panel.open{display:block}
+.panel-head{display:flex;align-items:center;gap:8px;padding:12px 12px 10px;
+  border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--glass-strong);
+  z-index:2;backdrop-filter:blur(12px)}
+.panel-head .panel-title{flex:1;font:600 11px/1 var(--sans);letter-spacing:.16em;
+  color:var(--dim2);text-transform:uppercase}
+.pbtn{width:24px;height:24px;display:grid;place-items:center;border-radius:4px;color:var(--dim)}
+.pbtn:hover{background:var(--raised);color:var(--ink)}
+.group-label{padding:12px 12px 6px;font:600 9px/1 var(--sans);letter-spacing:.18em;
+  color:rgba(178,196,214,.5);text-transform:uppercase}
+
+/* a layer row (keeps .chip[data-layer] + .n + .ic for the host JS) */
+.chip{display:flex;align-items:center;gap:9px;margin:0 6px;padding:7px 8px;
+  border-radius:5px;font:500 12px/1 var(--sans);letter-spacing:.01em;color:var(--dim2);
+  cursor:pointer;transition:background .14s,color .14s;border:1px solid transparent}
+.chip:hover{background:var(--raised);color:var(--ink)}
+.chip.on{background:var(--well);border-color:var(--line);color:var(--ink)}
+.chip .tri{width:14px;height:14px;flex:none;color:var(--tone,var(--dim))}
+.chip .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip .n{font:600 11px/1 var(--mono);color:var(--dim);font-variant-numeric:tabular-nums}
+.chip.on .n{color:var(--acc)}
+.chip .ic{width:8px;height:8px;border-radius:50%;background:rgba(148,168,190,.32);flex:none;
+  box-shadow:none;transition:.2s}
+.chip.on .ic{background:var(--tone,var(--acc));box-shadow:0 0 8px var(--tone,var(--acc))}
+.chip.spin .ic{animation:pulse .7s ease-in-out infinite}
+.chip.spin .n::after{content:" …";color:var(--acc)}
+@keyframes pulse{50%{opacity:.3}}
+
+/* view controls in the panel */
+.ctrls{padding:10px 12px;display:flex;flex-direction:column;gap:12px}
+.ctrls .row{display:flex;gap:5px}
+.ctrls .row.wrap{flex-wrap:wrap}
+.mode{flex:1;min-width:52px;text-align:center;font:600 10px/1 var(--sans);letter-spacing:.12em;
+  padding:8px 6px;border-radius:5px;border:1px solid var(--line);background:var(--well);
+  color:var(--dim);transition:.15s;white-space:nowrap}
+.mode:hover{color:var(--ink);border-color:var(--hair2)}
+.mode.on{color:var(--ink-on);background:var(--acc);border-color:var(--acc)}
+.dayin{width:112px;flex:none;background:var(--well);color:var(--ink);border:1px solid var(--line);
+  border-radius:5px;padding:7px 8px;font:600 10px/1 var(--mono);letter-spacing:.05em;outline:none}
 .dayin::placeholder{color:var(--dim);opacity:.7}
-.shotwrap{margin:2px 0 8px;border:1px solid var(--line);border-radius:6px;
-  overflow:hidden;background:#000}
+.slider{display:flex;align-items:center;gap:9px;font:600 9px/1 var(--sans);letter-spacing:.16em;
+  color:var(--dim)}
+.slider input{flex:1;accent-color:var(--acc);height:14px}
+.slider b{font:600 11px/1 var(--mono);color:var(--ink);min-width:34px;text-align:right;
+  font-variant-numeric:tabular-nums}
+.hint{font:400 11px/1.5 var(--sans);color:var(--dim);padding:0 12px}
+
+/* lookup panel */
+.gvField{width:100%;background:var(--well);color:var(--ink);border:1px solid var(--line);
+  border-radius:5px;padding:8px 9px;font:500 11.5px/1.2 var(--sans);outline:none}
+.gvField::placeholder{color:var(--dim);opacity:.75}
+.gvBtn{flex:1;background:var(--well);color:var(--dim2);border:1px solid var(--line);
+  border-radius:5px;padding:8px 8px;font:600 10px/1.1 var(--sans);letter-spacing:.12em;
+  text-transform:uppercase;white-space:nowrap;transition:.15s}
+.gvBtn:hover{border-color:rgba(240,166,60,.55);color:var(--acc)}
+.gvBtn.primary{background:var(--acc);color:var(--ink-on);border-color:var(--acc)}
+.gvBtn.primary:hover{color:var(--ink-on);filter:brightness(1.08)}
+
+/* ── context panel (right) ── */
+#context{position:fixed;z-index:105;right:16px;top:96px;width:min(370px,29vw);
+  max-height:calc(100vh - 230px);display:flex;flex-direction:column;border-radius:6px;
+  transition:width .2s,opacity .2s}
+#context.collapsed{width:auto}
+#context.collapsed .ctx-body{display:none}
+#context.collapsed .ctx-head{border-bottom:0;padding:10px 12px}
+.ctx-head{display:flex;align-items:center;gap:6px;padding:10px 12px 9px;
+  border-bottom:1px solid var(--line);flex:none}
+.ctx-title{flex:1;font:600 10px/1 var(--sans);letter-spacing:.16em;color:var(--dim);
+  text-transform:uppercase}
+.ctx-body{padding:12px 12px 14px;overflow-y:auto;min-height:0;scrollbar-width:thin;
+  scrollbar-color:rgba(240,166,60,.42) transparent}
+.ctx-body::-webkit-scrollbar{width:6px}
+.ctx-body::-webkit-scrollbar-thumb{background:rgba(240,166,60,.42);border-radius:3px}
+.ctx-view-title{font:600 15px/1.2 var(--sans);letter-spacing:.01em;color:var(--ink)}
+.ctx-view-sub{margin-top:3px;font:400 11px/1.4 var(--sans);color:var(--dim)}
+.ctx-label-row{margin:13px 0 7px;font:600 10px/1 var(--sans);letter-spacing:.16em;
+  color:rgba(178,196,214,.55);text-transform:uppercase}
+.ctx-label{margin:14px 0 7px;font:600 10px/1 var(--sans);letter-spacing:.16em;
+  color:rgba(178,196,214,.55);text-transform:uppercase}
+
+/* counts tiles */
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:1px;border:1px solid var(--line);
+  border-radius:4px;overflow:hidden;background:var(--line)}
+.tile{display:flex;flex-direction:column;gap:3px;padding:10px 11px 9px;background:var(--well);
+  min-width:0;transition:background .15s}
+.tile:hover{background:var(--raised)}
+.tile-top{display:flex;align-items:center;gap:6px}
+.tile-name{display:flex;align-items:center;gap:5px;min-width:0;font:500 10px/1.2 var(--sans);
+  letter-spacing:.1em;color:var(--dim2);text-transform:uppercase;flex:1;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile-name svg{color:var(--steel)}
+.tile.on .tile-name svg{color:var(--acc)}
+.tile-on{font:600 9px/1 var(--sans);letter-spacing:.12em;color:var(--acc)}
+.tile-on[data-on="false"]{color:var(--dim)}
+.tile strong{font:600 1.5rem/1 var(--mono);letter-spacing:-.01em;color:var(--ink);
+  font-variant-numeric:tabular-nums}
+.tile:not(.on) strong{color:var(--dim)}
+.tile-age{font:400 10px/1.2 var(--sans);color:var(--dim)}
+
+/* entity card (clicked marker) */
+#panel{display:none;margin-top:12px;padding:10px 11px 11px;border:1px solid var(--line);
+  border-radius:4px;background:var(--well)}
+#panel.on{display:block}
+#panel .phead{display:flex;align-items:center;gap:7px;margin-bottom:6px}
+#panel .phead .pdot{width:7px;height:7px;border-radius:50%;background:var(--acc);
+  box-shadow:0 0 8px var(--acc);flex:none}
+#panel .phead h3{flex:1;margin:0;font:600 13px/1.2 var(--sans);letter-spacing:.01em;
+  color:var(--ink);overflow-wrap:anywhere}
+#panel .close{width:24px;height:24px;display:grid;place-items:center;border-radius:4px;
+  color:var(--dim)}
+#panel .close:hover{background:var(--raised);color:var(--ink)}
+#panel .kv{display:flex;justify-content:space-between;gap:12px;padding:4px 0;
+  border-bottom:1px dashed rgba(148,168,190,.12);font:400 11px/1.35 var(--sans)}
+#panel .kv:last-child{border-bottom:0}
+#panel .kv span:first-child{color:var(--dim);font:600 9px/1.45 var(--sans);letter-spacing:.1em;
+  text-transform:uppercase;flex:none}
+#panel .kv span:last-child{text-align:right;color:var(--ink);overflow-wrap:anywhere;
+  font-family:var(--mono);font-size:10.5px}
+#panel a{color:var(--acc)}
+.shotwrap{margin:0 0 8px;border:1px solid var(--line);border-radius:4px;overflow:hidden;
+  background:#000}
 .shot{display:block;width:100%;max-height:220px;object-fit:cover}
 
-#topright{position:absolute;z-index:900;right:14px;top:14px;text-align:right;
-  font-size:11px;color:var(--dim);letter-spacing:.08em;pointer-events:none;
-  text-shadow:0 0 6px #000;line-height:1.6}
-#topright b{color:var(--ink)}
-#status{position:absolute;z-index:900;bottom:14px;left:50%;transform:translateX(-50%);
+/* layer cards in context */
+.cards{display:grid;gap:6px}
+.card{border:1px solid var(--line);border-radius:4px;background:var(--well);
+  padding:9px 10px 8px;transition:background .15s}
+.card:hover{background:var(--raised)}
+.card-head{display:flex;align-items:center;gap:7px;min-width:0}
+.card-dot{width:7px;height:7px;border-radius:50%;background:var(--tone,var(--acc));flex:none;
+  box-shadow:0 0 6px var(--tone,var(--acc))}
+.card-name{flex:1;min-width:0;font:600 12px/1.2 var(--sans);color:var(--ink);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-transform:capitalize}
+.card-count{font:600 1rem/1 var(--mono);color:var(--ink);font-variant-numeric:tabular-nums}
+.card-x{width:22px;height:22px;display:grid;place-items:center;border-radius:4px;color:var(--dim);
+  flex:none}
+.card-x:hover{background:var(--well);color:var(--acc2)}
+.card-scope{margin:3px 0 0 14px;font:400 10px/1.35 var(--sans);color:var(--dim)}
+.card-bar{display:flex;gap:2px;height:5px;margin-top:7px;overflow:hidden;border-radius:2px}
+.card-bar span{flex-basis:0;min-width:2px;border-radius:1px}
+.card-key{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px}
+.card-key i{display:inline-flex;align-items:center;gap:4px;font:500 10px/1.2 var(--sans);
+  color:var(--dim);font-style:normal}
+.card-key i::before{content:"";width:6px;height:6px;border-radius:1.5px;background:var(--c)}
+.ctx-empty{font:400 11px/1.5 var(--sans);color:var(--dim);padding:2px 0 4px}
+.ctx-empty button{display:inline-block;margin-top:6px;padding:6px 10px;border-radius:5px;
+  border:1px solid rgba(240,166,60,.55);color:var(--acc);font:600 10px/1 var(--sans);
+  letter-spacing:.12em;text-transform:uppercase}
+.ctx-empty button:hover{background:var(--acc-dim)}
+
+/* ── command dock ── */
+#dock{position:fixed;z-index:145;left:50%;bottom:22px;transform:translateX(-50%);
+  display:flex;align-items:center;gap:8px;width:min(460px,42vw)}
+.omnibar{flex:1;display:flex;align-items:center;gap:9px;height:42px;padding:0 12px;
+  border-radius:10px;background:var(--glass-strong);border:1px solid var(--line);
+  box-shadow:var(--spec),var(--shadow);backdrop-filter:blur(12px)}
+.omnibar:focus-within{border-color:rgba(240,166,60,.6);box-shadow:var(--spec),var(--shadow),
+  0 0 0 3px rgba(240,166,60,.14)}
+.omnibar svg{color:var(--dim)}
+#search{flex:1;min-width:0;background:none;border:0;outline:none;color:var(--ink);
+  font:500 12.5px/1 var(--sans);letter-spacing:.01em}
+#search::placeholder{color:var(--dim)}
+.omnibar kbd{font:600 9px/1 var(--mono);letter-spacing:.06em;color:var(--dim);
+  border:1px solid var(--line);border-radius:4px;padding:4px 6px;background:var(--well)}
+#dock-lookup{width:42px;height:42px;display:grid;place-items:center;border-radius:50%;
+  background:var(--acc-dim);border:1px solid rgba(240,166,60,.35);color:var(--acc);
+  box-shadow:var(--spec),var(--shadow);backdrop-filter:blur(12px);transition:.15s}
+#dock-lookup:hover{border-color:var(--acc);box-shadow:0 0 14px var(--acc-glow)}
+
+/* status pill */
+#status{position:fixed;z-index:900;left:50%;bottom:78px;transform:translateX(-50%);
+  display:flex;align-items:center;gap:8px;max-width:46vw;
   background:var(--glass);border:1px solid var(--line);border-radius:999px;
-  padding:7px 16px;font-size:11px;color:var(--dim);letter-spacing:.04em;
-  backdrop-filter:blur(12px);max-width:46%;white-space:nowrap;overflow:hidden;
-  text-overflow:ellipsis;pointer-events:none}
-#panel{position:absolute;z-index:950;right:14px;bottom:58px;width:308px;
-  max-height:52%;overflow:auto;background:rgba(9,12,17,.94);
-  border:1px solid var(--line);border-radius:16px;padding:14px 16px;
-  display:none;font-size:12px;backdrop-filter:blur(16px);
-  box-shadow:0 18px 48px rgba(0,0,0,.55)}
-#panel h3{margin:0 0 10px;font-size:13px;letter-spacing:.08em;
-  color:var(--acc);text-transform:uppercase}
-#panel .kv{display:flex;justify-content:space-between;gap:12px;padding:4px 0;
-  border-bottom:1px dashed rgba(148,168,190,.12)}
-#panel .kv span:first-child{color:var(--dim);font-size:10px;
-  letter-spacing:.06em;text-transform:uppercase}
-#panel .kv span:last-child{text-align:right;word-break:break-word}
-#panel .close{float:right;cursor:pointer;color:var(--dim);font-size:14px}
-#panel a{color:var(--acc)}
-.leaflet-control-attribution{background:rgba(0,0,0,.45)!important;
-  color:rgba(178,196,214,.55)!important;font-size:9px!important}
-.leaflet-control-attribution a{color:var(--acc)!important}
-.leaflet-bar a{background:#0c1016!important;color:var(--ink)!important;
-  border-color:var(--line)!important}
-.mk{width:100%;height:100%;border-radius:50%;box-shadow:0 0 10px currentColor;
-  background:currentColor;border:1.5px solid rgba(0,0,0,.6)}
-.mk-plane{color:#6fb6e8}.mk-mil{color:#ff5d5d}.mk-sat{color:#f0a63c}
-.mk-quake{color:#f0a63c}.mk-fire{color:#ff5d5d}.mk-radio{color:#b388ff}
-.mk-cam{color:#4fe3a1}.mk-launch{color:#ff9de2}.mk-cyc{color:#e6edf3}
-.mk-lock{color:#fff;box-shadow:0 0 0 2px var(--acc),0 0 16px var(--acc)}
-#map{position:absolute;inset:0;background:#06080b;transition:filter .25s}
-#map.bright{filter:brightness(var(--br,1.15)) contrast(1.08) saturate(1.15)}
-.mk-gdacs{color:#f0a63c}.mk-iss{color:#6fb6e8}.mk-alert{color:#f0a63c}
-.mk-you{color:#ffffff}
-#lookwrap{background:var(--glass);border:1px solid var(--line);border-radius:14px;
-  padding:10px 12px;backdrop-filter:blur(12px)}
-#lookwrap h4{margin:0 0 8px;font-size:10px;letter-spacing:.2em;color:var(--dim);font-weight:600}
-#lookwrap .row{display:flex;gap:6px;margin-bottom:6px}
-#lookwrap .row > *{flex:1;min-width:0}
-.gvField{width:100%;box-sizing:border-box;background:rgba(10,14,20,.92);color:var(--ink);
-  border:1px solid var(--line);border-radius:9px;padding:7px 9px;font:inherit;font-size:11px;outline:none}
-.gvField:focus{border-color:var(--acc)}
-.gvField::placeholder{color:var(--dim);opacity:.75}
-.gvBtn{flex:0 0 auto;background:rgba(240,166,60,.12);color:var(--acc);border:1px solid var(--line);
-  border-radius:9px;padding:7px 10px;font:600 10px/1.1 ui-monospace,monospace;letter-spacing:.08em;
-  cursor:pointer;white-space:nowrap;transition:.15s}
-.gvBtn:hover{border-color:var(--acc);box-shadow:0 0 12px rgba(240,166,60,.28)}
-.gvBtn.on{background:var(--acc);color:var(--ink-on);border-color:var(--acc)}
-.gvBtn.wide{flex:1}
-#brwrap{display:flex;align-items:center;gap:7px;background:var(--glass);border:1px solid var(--line);
-  border-radius:11px;padding:6px 9px;font-size:10px;color:var(--dim);letter-spacing:.08em}
-#brwrap input[type=range]{flex:1;accent-color:var(--acc);height:14px}
-#brwrap b{color:var(--ink);font-weight:600;min-width:34px;text-align:right;font-variant-numeric:tabular-nums}
-.shots{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.shot{display:block;width:100%;aspect-ratio:1.25;object-fit:cover;border:1px solid var(--line);
-  border-radius:9px;background:#000;cursor:pointer;transition:.15s}
-.shot:hover{border-color:var(--acc);box-shadow:0 0 14px rgba(240,166,60,.28)}
-#svbox{position:absolute;z-index:960;right:14px;top:60px;width:520px;max-width:46vw;
-  background:rgba(9,12,17,.96);border:1px solid var(--line);border-radius:16px;
-  padding:10px;display:none;backdrop-filter:blur(16px);box-shadow:0 18px 48px rgba(0,0,0,.6)}
+  padding:6px 14px;font:500 11px/1.3 var(--sans);letter-spacing:.03em;color:var(--dim2);
+  backdrop-filter:blur(12px);white-space:nowrap;pointer-events:none;
+  box-shadow:var(--spec)}
+#status .st-dot{width:6px;height:6px;border-radius:50%;background:var(--acc);flex:none;
+  box-shadow:0 0 8px var(--acc)}
+#status-txt{overflow:hidden;text-overflow:ellipsis}
+
+/* street view / satellite box */
+#svbox{position:fixed;z-index:960;left:50%;top:96px;transform:translateX(-50%);
+  width:min(560px,46vw);max-width:calc(100vw - 32px);background:var(--glass-strong);
+  border:1px solid var(--line);border-radius:6px;padding:10px;display:none;
+  backdrop-filter:blur(16px);box-shadow:var(--shadow);z-index:960}
 #svbox.on{display:block}
 #svhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;
-  font-size:10px;letter-spacing:.14em;color:var(--dim)}
-#svhead .x{cursor:pointer;color:var(--dim);font-size:14px}
-#svimg{display:block;width:100%;border-radius:10px;background:#000}
+  font:600 10px/1 var(--sans);letter-spacing:.14em;color:var(--dim2);text-transform:uppercase}
+#svhead .x{width:24px;height:24px;display:grid;place-items:center;border-radius:4px;
+  cursor:pointer;color:var(--dim)}
+#svhead .x:hover{background:var(--raised);color:var(--ink)}
+#svimg{display:block;width:100%;border-radius:4px;background:#000}
 .svctl{display:flex;gap:5px;align-items:center;margin-top:8px;flex-wrap:wrap}
-.svctl button{background:rgba(240,166,60,.12);color:var(--acc);border:1px solid var(--line);
-  border-radius:8px;padding:5px 9px;font:600 10px/1 ui-monospace,monospace;cursor:pointer}
-.svctl button:hover{border-color:var(--acc)}
-.svctl button.on{background:var(--acc);color:var(--ink-on)}
+.svctl button{background:var(--well);color:var(--dim2);border:1px solid var(--line);
+  border-radius:5px;padding:6px 10px;font:600 10px/1 var(--sans);letter-spacing:.08em;
+  cursor:pointer}
+.svctl button:hover{border-color:var(--acc);color:var(--acc)}
+.svctl button.on{background:var(--acc);color:var(--ink-on);border-color:var(--acc)}
 .svctl input[type=range]{flex:1;accent-color:var(--acc)}
-#svnote{font-size:10px;color:var(--dim);margin-top:6px;line-height:1.5}
+#svnote{font:400 11px/1.5 var(--sans);color:var(--dim);margin-top:8px}
+#svnote .svctl{margin-top:8px}
+
+/* map markers, tooltips, leaflet chrome */
+.leaflet-control-attribution{background:rgba(7,9,12,.72)!important;
+  color:rgba(178,196,214,.55)!important;font:9px/1.4 var(--sans)!important;border-radius:4px 0 0 0}
+.leaflet-control-attribution a{color:var(--acc)!important}
+.leaflet-bar{border:0!important;box-shadow:var(--shadow)!important}
+.leaflet-bar a{background:var(--raised)!important;color:var(--ink)!important;
+  border-color:var(--line)!important;width:28px!important;height:28px!important;line-height:28px!important}
+.leaflet-bar a:hover{background:var(--well)!important;color:var(--acc)!important}
+.leaflet-bottom.leaflet-right{margin-right:14px;margin-bottom:112px}
+.leaflet-tooltip.lb-tt{background:var(--glass-strong);color:var(--ink);border:1px solid var(--line);
+  border-radius:4px;font:500 10.5px/1.2 var(--sans);letter-spacing:.02em;padding:4px 7px;
+  box-shadow:var(--shadow)}
+.leaflet-tooltip.lb-tt::before{display:none}
+.mk{width:100%;height:100%;border-radius:50%;box-shadow:0 0 9px currentColor;
+  background:currentColor;border:1.5px solid rgba(0,0,0,.65)}
+.mk-plane{color:#6fb6e8}.mk-mil{color:#ff5d5d}.mk-sat{color:#c89bff}
+.mk-quake{color:#f0a63c}.mk-fire{color:#ff5d5d}.mk-radio{color:#b388ff}
+.mk-cam{color:#4fe3a1}.mk-launch{color:#ff9de2}.mk-cyc{color:#e6edf3}
+.mk-gdacs{color:#f0a63c}.mk-iss{color:#6fb6e8}.mk-alert{color:#f0a63c}
+.mk-you{color:#ffffff}
+.mk-lock{color:#fff;box-shadow:0 0 0 2px var(--acc),0 0 16px var(--acc)}
+
+/* ── narrow screens ── */
+@media (max-width:1180px){
+  #context{display:none}
+  #hud-br{display:none}
+}
+@media (max-width:900px){
+  #rail,#rail-panel,#hud-tl .hud-lines{display:none}
+  #hud-tr{right:16px;top:16px}
+  #hud-bl{left:16px}
+  #dock{width:calc(100vw - 32px)}
+  #status{bottom:74px;max-width:calc(100vw - 32px)}
+  #svbox{width:calc(100vw - 32px)}
+}
+@media (prefers-reduced-motion:reduce){
+  .hud-lines .caret,#scan:after{animation:none}
+}
 </style></head>
 <body>
 <div id="map"></div>
+<div id="vignette"></div>
 <div id="scan"></div>
-<div id="hud">
-  <div class="brand"><span class="dot"></span>
-    <div><b>GOD'S EYE</b><small>LIVE SPATIAL INTEL</small></div></div>
-  <input id="search" placeholder="Search place or lat,lon…" />
-  <div id="layers">
-    <div class="chip" data-layer="flights"><span class="ic"></span>FLIGHTS <span class="n"></span></div>
-    <div class="chip" data-layer="military"><span class="ic"></span>MILITARY <span class="n"></span></div>
-    <div class="chip" data-layer="satellites"><span class="ic"></span>SATELLITES <span class="n"></span></div>
-    <div class="chip" data-layer="iss"><span class="ic"></span>ISS LIVE <span class="n"></span></div>
-    <div class="chip" data-layer="quakes"><span class="ic"></span>QUAKES <span class="n"></span></div>
-    <div class="chip" data-layer="gdacs"><span class="ic"></span>DISASTERS <span class="n"></span></div>
-    <div class="chip" data-layer="alerts"><span class="ic"></span>NWS ALERTS <span class="n"></span></div>
-    <div class="chip" data-layer="fires"><span class="ic"></span>FIRES <span class="n"></span></div>
-    <div class="chip" data-layer="launches"><span class="ic"></span>LAUNCHES <span class="n"></span></div>
-    <div class="chip" data-layer="weather"><span class="ic"></span>WEATHER <span class="n"></span></div>
-    <div class="chip" data-layer="radar"><span class="ic"></span>RAIN RADAR <span class="n"></span></div>
-    <div class="chip" data-layer="cameras"><span class="ic"></span>CAMERAS <span class="n"></span></div>
-    <div class="chip" data-layer="radio"><span class="ic"></span>RADIO <span class="n"></span></div>
+
+<!-- HUD top-left: brand + signal lines -->
+<div id="hud-tl" class="hud-corner">
+  <div id="title-bar">
+    <div class="title-glow"></div>
+    <h1><span class="title-logo" aria-hidden="true"><svg viewBox="0 0 512 512" aria-hidden="true"><defs><linearGradient id="iris" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0d4"/><stop offset=".35" stop-color="#f6b455"/><stop offset=".75" stop-color="#e08f2c"/><stop offset="1" stop-color="#9c5514"/></linearGradient><linearGradient id="lid" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe0a8"/><stop offset=".5" stop-color="#f0a63c"/><stop offset="1" stop-color="#c97a22"/></linearGradient><radialGradient id="pup" cx="44%" cy="40%" r="70%"><stop offset="0" stop-color="#241b12"/><stop offset=".55" stop-color="#0b0a09"/><stop offset="1" stop-color="#040404"/></radialGradient></defs><path d="M30 256 C 110 104, 402 104, 482 256 C 402 408, 110 408, 30 256 Z" fill="#0b101c"/><circle cx="256" cy="256" r="112" fill="url(#iris)"/><circle cx="256" cy="256" r="66" fill="url(#pup)"/><circle cx="236" cy="230" r="9" fill="#ffeed6" fill-opacity=".85"/><path d="M30 256 C 110 104, 402 104, 482 256 C 402 408, 110 408, 30 256 Z" fill="none" stroke="url(#lid)" stroke-width="11" stroke-linejoin="round"/></svg></span><span>GOD'S EYE <span class="title-accent">VIEW</span></span></h1>
+    <p class="subtitle">YOUR WINDOW TO THE WORLD</p>
   </div>
-  <div id="modes">
-    <div class="mode on" data-mode="normal">OPTIC</div>
-    <div class="mode" data-mode="nvg">NVG</div>
-    <div class="mode" data-mode="flir">FLIR</div>
-    <div class="mode" data-mode="red">IR</div>
+  <div class="hud-lines">
+    <div class="amber">ALL-SOURCE // OSINT</div>
+    <div class="sub" id="hud-place">EARTH · LIVE VIEW</div>
+    <div>▸ FUSION: ADS-B · MIL · USGS · CELESTRAK<span class="caret"></span></div>
   </div>
-  <div id="brwrap"><span>BRIGHT</span>
-    <input id="bright" type="range" min="100" max="200" value="115" step="5" />
-    <b id="brval">1.15</b>
+</div>
+
+<!-- HUD top-right: live clock + active style -->
+<div id="hud-tr" class="hud-corner">
+  <div class="live-row"><span class="live-dot"></span>LIVE <b id="clock">--:--:--</b> UTC</div>
+  <div class="style-indicator">
+    <span class="indicator-label">ACTIVE STYLE</span>
+    <span class="indicator-value" id="active-style">OPTIC</span>
   </div>
-  <div id="bases">
-    <div class="mode on" data-base="dark">DARK</div>
-    <div class="mode" data-base="sat">SAT</div>
-    <div class="mode" data-base="live">LIVE</div>
-    <div class="mode" data-base="eox">S2</div>
-    <div class="mode" data-base="vector">VEC</div>
-    <input id="liveday" class="dayin" type="text" placeholder="YYYY-MM-DD" title="satellite day (blank = latest)">
+</div>
+
+<!-- HUD bottom-left: coordinates -->
+<div id="hud-bl" class="hud-corner">
+  <div class="hud-readout" id="dms">--</div>
+  <div class="hud-readout dim" id="coords">--</div>
+</div>
+
+<!-- HUD bottom-right: view readout -->
+<div id="hud-br" class="hud-corner">
+  <div class="hud-readout dim" id="viewstat">--</div>
+  <div class="hud-credits">Leaflet · Esri · NASA · USGS · adsb.lol</div>
+</div>
+
+<!-- left rail: icon stack + labels, with the panels opening beside it -->
+<div id="rail">
+  <div id="rail-icons" class="glass">
+    <button class="rail-btn on" data-panel="layers" title="Data Layers" aria-label="Data Layers"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2 2 7l10 5 10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg></button>
+    <button class="rail-btn" data-panel="lookup" title="Lookup" aria-label="Lookup"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+    <button class="rail-btn" data-panel="view" title="View" aria-label="View"><svg class="ic" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></button>
   </div>
-  <div id="lookwrap">
-    <h4>LOOKUP — LOOK INSIDE THE MAP</h4>
-    <div class="row">
-      <input id="gvField" class="gvField" placeholder="place, lat,lon or address" />
-      <button id="gvGo" class="gvBtn" onclick="probeLookup()">PROBE</button>
+  <div id="rail-labels" class="glass">
+    <button data-panel="layers" class="on"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2 2 7l10 5 10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg> Data Layers</button>
+    <button data-panel="lookup"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg> Lookup</button>
+    <button data-panel="view"><svg class="ic" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg> View</button>
+  </div>
+
+  <!-- DATA LAYERS -->
+  <div id="rail-panel" class="glass">
+    <div class="panel-head" data-for="layers"><span class="panel-title">Data Layers</span>
+      <button class="pbtn" data-close title="Close"><svg class="ic sm" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="group-label">Live Feeds</div>
+    <div class="chip" data-layer="flights" style="--tone:#6fb6e8"><svg class="ic sm tri" viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg><span class="nm">Flights</span><span class="n"></span><span class="ic"></span></div>
+    <div class="chip" data-layer="military" style="--tone:#f0a63c"><svg class="ic sm tri" viewBox="0 0 24 24"><path d="M12 2c1.5 0 2.5 1.2 2.5 2.7V10l7 4v2l-7-2v4l2 1.5V21L12 19.5 7.5 21v-1.5L9.5 18v-4l-7 2v-2l7-4V4.7C9.5 3.2 10.5 2 12 2z"/></svg><span class="nm">Military</span><span class="n"></span><span class="ic"></span></div>
+    <div class="chip" data-layer="satellites" style="--tone:#c89bff"><svg class="ic sm tri" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M5 5l4 4M19 5l-4 4M5 19l4-4M19 19l-4-4"/><path d="M3 8l2-5 4 2zM21 8l-2-5-4 2zM3 16l2 5 4-2zM21 16l-2 5-4-2z"/></svg><span class="nm">Satellites</span><span class="n"></span><span class="ic"></span></div>
+    <div class="chip" data-layer="iss" style="--tone:#6fb6e8"><svg class="ic sm tri" viewBox="0 0 24 24"><path d="M3 10h18M6 10v4M10 10v4M14 10v4M18 10v4M12 3v4M12 17v4"/><rect x="9" y="7" width="6" height="10" rx="1"/></svg><span class="nm">ISS Live</span><span class="n"></span><span class="ic"></span></div>
+    <div class="chip" data-layer="quakes" style="--tone:#f0a63c"><svg class="ic sm tri" viewBox="0 0 24 24"><path d="M2 12h4l2-6 4 12 3-9 2 3h5"/></svg><span class="nm">Quakes</span><span class="n"></span><span class="ic"></span></div>
+    <div class="chip" data-layer="gdacs" style="--tone:#f2e35c"><svg class="ic sm tri" viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><path d="M12 9v5M12 17h.01"/></svg><span class="nm">Disasters</span><span class="n"></span><span class="ic"></span></div>
+    <div class="chip" data-layer="alerts" style="--tone:#f2e35c"><svg class="ic sm tri" viewBox="0 0 24 24"><path d="M12 4 3 19h18z"/><path d="M12 10v4M12 16h.01"/></svg><span class="nm">NWS Alerts</span><span class="n"></span><span class="ic"></span></div>
+    <div class="chip" data-layer="fires" style="--tone:#ff5d5d"><svg class="ic sm tri" viewBox="0 0 24 24"><path d="M12 3c1 4 4 5 4 9a4 4 0 1 1-8 0c0-2 1-3 2-5 1 2 2 2 2 4 1-2 0-5 0-8z"/></svg><span class="nm">Fires</span><span class="n"></span><span class="ic"></span></div>
+    <div class="chip" data-layer="launches" style="--tone:#ff9de2"><svg class="ic sm tri" viewBox="0 0 24 24"><path d="M12 2c3 3 5 7 5 11l-2 3H9l-2-3c0-4 2-8 5-11z"/><path d="M9 16l-2 5 4-2 4 2-2-5"/><circle cx="12" cy="9" r="1.5"/></svg><span class="nm">Launches</span><span class="n"></span><span class="ic"></span></div>
+    <div class="group-label">Environment</div>
+    <div class="chip" data-layer="weather" style="--tone:#e6edf3"><svg class="ic sm tri" viewBox="0 0 24 24"><path d="M12 12c3-4 8-3 8 1s-5 8-9 6c-4-2-5-9 0-12"/><path d="M12 12c-3 4-8 3-8-1s5-8 9-6"/></svg><span class="nm">Weather</span><span class="n"></span><span class="ic"></span></div>
+    <div class="chip" data-layer="radar" style="--tone:#4fe3a1"><svg class="ic sm tri" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 12l6-4M12 12a6 6 0 1 0 3 5"/></svg><span class="nm">Rain Radar</span><span class="n"></span><span class="ic"></span></div>
+    <div class="group-label">Signals</div>
+    <div class="chip" data-layer="cameras" style="--tone:#4fe3a1"><svg class="ic sm tri" viewBox="0 0 24 24"><rect x="3" y="7" width="13" height="10" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg><span class="nm">Cameras</span><span class="n"></span><span class="ic"></span></div>
+    <div class="chip" data-layer="radio" style="--tone:#b388ff"><svg class="ic sm tri" viewBox="0 0 24 24"><circle cx="12" cy="14" r="3"/><path d="M5.5 7.5a9 9 0 0 0 0 13M18.5 7.5a9 9 0 0 1 0 13M8.5 10.5a5 5 0 0 0 0 7M15.5 10.5a5 5 0 0 1 0 7"/><path d="M12 14V4"/></svg><span class="nm">Radio</span><span class="n"></span><span class="ic"></span></div>
+  </div>
+
+  <!-- LOOKUP -->
+  <div id="panel-lookup" class="glass rail-page">
+    <div class="panel-head"><span class="panel-title">Lookup</span>
+      <button class="pbtn" data-close title="Close"><svg class="ic sm" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="ctrls">
+      <div class="hint" style="padding:0">Look inside the map: a place, a coordinate pair, or the view centre. Every lookup goes through Basilisk's web_read door.</div>
+      <div class="row">
+        <input id="gvField" class="gvField" placeholder="place, lat,lon or address" autocomplete="off" />
+        <button id="gvGo" class="gvBtn primary" style="flex:none" onclick="probeLookup()">Probe</button>
+      </div>
+      <div class="row">
+        <button class="gvBtn" onclick="openStreetView()">Street View</button>
+        <button class="gvBtn" onclick="openLiveSat()">Satellite</button>
+      </div>
+      <div class="row">
+        <button class="gvBtn" onclick="probeCameras()">Cameras Here</button>
+        <button class="gvBtn" onclick="markHere()">Mark Here</button>
+      </div>
     </div>
-    <div class="row">
-      <button class="gvBtn wide" onclick="openStreetView()">STREET VIEW</button>
-      <button class="gvBtn wide" onclick="openLiveSat()">SATELLITE</button>
-    </div>
-    <div class="row">
-      <button class="gvBtn wide" onclick="probeCameras()">CAMERAS HERE</button>
-      <button class="gvBtn wide" onclick="markHere()">MARK HERE</button>
+  </div>
+
+  <!-- VIEW -->
+  <div id="panel-view" class="glass rail-page">
+    <div class="panel-head"><span class="panel-title">View</span>
+      <button class="pbtn" data-close title="Close"><svg class="ic sm" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="ctrls">
+      <div class="lbl">Sensor</div>
+      <div id="modes" class="row">
+        <div class="mode on" data-mode="normal">OPTIC</div>
+        <div class="mode" data-mode="nvg">NVG</div>
+        <div class="mode" data-mode="flir">FLIR</div>
+        <div class="mode" data-mode="red">IR</div>
+      </div>
+      <div class="lbl">Brightness</div>
+      <div class="slider"><span>BRI</span>
+        <input id="bright" type="range" min="100" max="200" value="115" step="5" />
+        <b id="brval">1.15</b>
+      </div>
+      <div class="lbl">Basemap</div>
+      <div id="bases" class="row wrap">
+        <div class="mode on" data-base="dark">DARK</div>
+        <div class="mode" data-base="sat">SAT</div>
+        <div class="mode" data-base="live">LIVE</div>
+        <div class="mode" data-base="eox">S2</div>
+        <div class="mode" data-base="vector">VEC</div>
+      </div>
+      <input id="liveday" class="dayin" type="text" placeholder="YYYY-MM-DD" title="satellite day (blank = latest)" />
     </div>
   </div>
 </div>
-<div id="topright"><b id="clock">--:--:--</b> UTC<br><span id="coords">--</span></div>
+
+<!-- right: context -->
+<div id="context" class="glass">
+  <div class="ctx-head">
+    <span class="ctx-title">Context</span>
+    <button class="pbtn" id="ctx-search" title="Search"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/></svg></button>
+    <button class="pbtn" id="ctx-collapse" title="Collapse"><svg class="ic sm" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+  </div>
+  <div class="ctx-body" id="ctx-body">
+    <div class="ctx-view-title">Globe view</div>
+    <div class="ctx-view-sub" id="ctx-sub">No layers on</div>
+    <div class="ctx-label-row">Worldwide, last known</div>
+    <div class="tiles" id="tiles">
+      <div class="tile" data-layer="flights"><div class="tile-top"><span class="tile-name"><svg class="ic sm tri" viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>Flights</span><span class="tile-on" data-on="false">OFF</span></div><strong>—</strong><small class="tile-age">Worldwide</small></div>
+      <div class="tile" data-layer="military"><div class="tile-top"><span class="tile-name"><svg class="ic sm tri" viewBox="0 0 24 24"><path d="M12 2c1.5 0 2.5 1.2 2.5 2.7V10l7 4v2l-7-2v4l2 1.5V21L12 19.5 7.5 21v-1.5L9.5 18v-4l-7 2v-2l7-4V4.7C9.5 3.2 10.5 2 12 2z"/></svg>Military</span><span class="tile-on" data-on="false">OFF</span></div><strong>—</strong><small class="tile-age">Worldwide</small></div>
+      <div class="tile" data-layer="satellites"><div class="tile-top"><span class="tile-name"><svg class="ic sm tri" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M5 5l4 4M19 5l-4 4M5 19l4-4M19 19l-4-4"/><path d="M3 8l2-5 4 2zM21 8l-2-5-4 2zM3 16l2 5 4-2zM21 16l-2 5-4-2z"/></svg>Satellites</span><span class="tile-on" data-on="false">OFF</span></div><strong>—</strong><small class="tile-age">Worldwide</small></div>
+      <div class="tile" data-layer="cameras"><div class="tile-top"><span class="tile-name"><svg class="ic sm tri" viewBox="0 0 24 24"><rect x="3" y="7" width="13" height="10" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg>Cameras</span><span class="tile-on" data-on="false">OFF</span></div><strong>—</strong><small class="tile-age">Worldwide</small></div>
+    </div>
+    <div id="panel"><div class="phead"><span class="pdot"></span><h3 id="ptitle"></h3>
+      <button class="close" id="pclose" onclick="LB.hidePanel()" title="Close"><svg class="ic sm" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <div id="pbody"></div></div>
+    <h4 class="ctx-label">Layers</h4>
+    <div class="cards" id="cards"></div>
+  </div>
+</div>
+
+<!-- street view / satellite box -->
 <div id="svbox">
-  <div id="svhead"><span id="svtitle">STREET VIEW</span>
-    <span class="x" onclick="closeSV()">✕</span></div>
+  <div id="svhead"><span id="svtitle">Street View</span>
+    <span class="x" onclick="closeSV()"><svg class="ic sm" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></span></div>
   <img id="svimg" alt="" />
   <div class="svctl">
     <button onclick="turnSV(-45)">◀</button>
     <button onclick="turnSV(45)">▶</button>
-    <button onclick="setFov(70)">WIDE</button>
-    <button onclick="setFov(30)">ZOOM</button>
-    <button onclick="stepSV(-1)" title="step back along the road">BACK</button>
-    <button onclick="stepSV(1)" title="step forward along the road">FWD</button>
+    <button onclick="setFov(70)">Wide</button>
+    <button onclick="setFov(30)">Zoom</button>
+    <button onclick="stepSV(-1)" title="step back along the road">Back</button>
+    <button onclick="stepSV(1)" title="step forward along the road">Fwd</button>
+    <button onclick="closeSV()" style="margin-left:auto">Close</button>
   </div>
-  <div id="svnote">Street View needs a Google Maps API key (free tier: 10,000 images/month).
-  Text it into the "GOOGLE KEY" field below; the key stays on this machine.</div>
+  <div id="svnote"></div>
 </div>
-<div id="status">Ready — click a layer to load it.</div>
-<div id="panel"><span class="close" onclick="LB.hidePanel()">✕</span>
-  <h3 id="ptitle"></h3><div id="pbody"></div></div>
+
+<!-- command dock -->
+<div id="status"><span class="st-dot"></span><span id="status-txt">Ready — pick a layer from Data Layers.</span></div>
+<div id="dock">
+  <div class="omnibar">
+    <svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/></svg>
+    <input id="search" placeholder="Search places, layers, flights… or a lat,lon" autocomplete="off" />
+    <kbd>Ctrl K</kbd>
+  </div>
+  <button id="dock-lookup" title="Lookup tools" aria-label="Lookup tools"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+</div>
+
 <script>__LEAFLET_JS__</script>
 <script>
 L.Icon.Default.imagePath = "__IMG_BASE__/";
@@ -354,12 +665,9 @@ const map = L.map('map', {worldCopyJump: true, zoomControl: false,
                           attributionControl: true, maxZoom: 19,
                           preferCanvas: true}).setView([20, 0], 2);
 L.control.zoom({position:'bottomright'}).addTo(map);
-// Keyless, unwatermarked basemaps.  Esri's Canvas Dark Gray is the default
-// (dark cockpit look), Esri satellite for imagery, Wikimedia's osm-intl as
-// a clean vector fallback.  CARTO and the OSM tile server now serve
-// "API KEY REQUIRED"/403 tiles to non-browser clients, so they are gone.
-// NASA GIBS daily true-colour (VIIRS SNPP) — the latest available day comes
-// from the no-date "default" path; a real day (YYYY-MM-DD) shows the archive.
+
+// Keyless, unwatermarked basemaps: Esri dark (default), satellite imagery,
+// NASA GIBS daily true-colour, EOX Sentinel-2, and Wikimedia's vector map.
 function gibsLayer(day){
   const d = day ? day + '/' : '';
   return L.tileLayer(
@@ -383,18 +691,17 @@ const BASE = {
   }),
 };
 let baseLayer = BASE.dark.addTo(map);
-let liveDay = '';
+let liveDay = '', lastLive = null, lastLiveShown = false;
 L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
   maxZoom: 16, opacity: .9, pane: 'overlayPane'
 }).addTo(map);
 function setBase(name){
   const next = BASE[name] || BASE.dark;
-  if(next === baseLayer) return;
+  if (next === baseLayer) return;
   map.removeLayer(baseLayer);
   baseLayer = next.addTo(map);
 }
 function setLiveDay(day){
-  // reload the live satellite tiles for a given day (YYYY-MM-DD) or latest ('')
   liveDay = day || '';
   BASE.live = gibsLayer(liveDay);
   if (lastLive) { map.removeLayer(lastLive); lastLive = null; }
@@ -403,20 +710,34 @@ function setLiveDay(day){
   }
   window.LB && LB.status(liveDay ? 'satellite tiles: ' + liveDay : 'satellite tiles: latest available day');
 }
-let lastLive = null, lastLiveShown = false;
 function setBaseTrack(name){
   if (lastLive) { map.removeLayer(lastLive); lastLive = null; lastLiveShown = false; }
   setBase(name);
   if (BASE[name] === BASE.live) { lastLive = baseLayer; lastLiveShown = true; }
 }
-// exposed on window.LB once it is created below (setBase/setLiveDay live in
-// closures that LB.setBase/LB.setLiveDay call at the end of this script)
 
-const groups = {}, layerData = {}, locked = {};
-let lockedMarker = null, lockedTrail = null, lockedKey = null;
+// ── layer metadata (tone + human name; mirrors the rail chips) ──
+const LAYER_META = {
+  flights:{name:'Live Flights', tone:'#6fb6e8', tile:'flights'},
+  military:{name:'Military Flights', tone:'#f0a63c', tile:'military'},
+  satellites:{name:'Satellites', tone:'#c89bff', tile:'satellites'},
+  iss:{name:'ISS Live', tone:'#6fb6e8'},
+  quakes:{name:'Earthquakes', tone:'#f0a63c'},
+  gdacs:{name:'Disasters (GDACS)', tone:'#f2e35c'},
+  alerts:{name:'NWS Alerts', tone:'#f2e35c'},
+  fires:{name:'Fires', tone:'#ff5d5d'},
+  launches:{name:'Launches', tone:'#ff9de2'},
+  weather:{name:'Weather', tone:'#e6edf3'},
+  radar:{name:'Rain Radar', tone:'#4fe3a1'},
+  cameras:{name:'Cameras', tone:'#4fe3a1', tile:'cameras'},
+  radio:{name:'Radio', tone:'#b388ff'},
+  you:{name:'Target mark', tone:'#ffffff'},
+};
+const TONES = ['#f0a63c','#6fb6e8','#4fe3a1','#c89bff','#b6f04a','#f2e35c','#5f8bff','#ff9de2','#ff5d5d'];
+const GROUPS = {}, layerData = {}, locked = {}, state = {};
 function groupFor(name){
-  if(!groups[name]) groups[name]=L.layerGroup().addTo(map);
-  return groups[name];
+  if(!GROUPS[name]) GROUPS[name] = L.layerGroup().addTo(map);
+  return GROUPS[name];
 }
 const CLS = {'flights':'mk-plane','military':'mk-mil','satellites':'mk-sat',
   'quakes':'mk-quake','fires':'mk-fire','radio':'mk-radio','cameras':'mk-cam',
@@ -436,6 +757,123 @@ function esc(s){
   return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;',
     '>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
+function fmtNum(n){ return Number(n||0).toLocaleString('en-US'); }
+function fmtAge(ts){
+  if(!ts) return '';
+  const s = Math.max(0, Math.round((Date.now()-ts)/1000));
+  if(s < 60) return s + ' s';
+  if(s < 3600) return Math.round(s/60) + ' min';
+  return Math.round(s/3600) + ' h';
+}
+function fmtClock(ts){ const d = new Date(ts); return d.toISOString().slice(11,19) + 'Z'; }
+
+// ── state → context panel (tiles + layer cards) ──
+function updateTiles(){
+  document.querySelectorAll('#tiles .tile').forEach(el => {
+    const n = el.dataset.layer, st = state[n] || {on:false, count:0};
+    el.classList.toggle('on', !!st.on);
+    el.querySelector('.tile-on').dataset.on = String(!!st.on);
+    el.querySelector('.tile-on').textContent = st.on ? 'ON' : 'OFF';
+    el.querySelector('strong').textContent = st.on ? fmtNum(st.count) : '—';
+    el.querySelector('.tile-age').textContent = st.on && st.at
+      ? 'Loaded · ' + fmtAge(st.at) : 'Worldwide';
+  });
+  const onNames = Object.keys(state).filter(k => state[k].on && k !== 'you' && LAYER_META[k]);
+  const sub = document.getElementById('ctx-sub');
+  if(sub) sub.textContent = onNames.length
+    ? onNames.length + (onNames.length === 1 ? ' layer on' : ' layers on')
+    : 'No layers on';
+}
+function breakdown(name, feats){
+  const parts = [];
+  const add = (label, n) => { if(n > 0) parts.push({label, n}); };
+  if(!feats || !feats.length) return parts;
+  if(name === 'flights'){
+    const mil = feats.filter(f => f.military).length;
+    if(mil && mil < feats.length){ add('Military', mil); add('Civil', feats.length - mil); }
+    else {
+      add('Low · <10k ft', feats.filter(f => (f.altitude_ft||0) < 10000).length);
+      add('Mid · 10–30k ft', feats.filter(f => (f.altitude_ft||0) >= 10000 && (f.altitude_ft||0) < 30000).length);
+      add('High · 30–40k ft', feats.filter(f => (f.altitude_ft||0) >= 30000 && (f.altitude_ft||0) < 40000).length);
+      add('Very high · 40k+', feats.filter(f => (f.altitude_ft||0) >= 40000).length);
+    }
+  } else if(name === 'military'){
+    add('<200 kt', feats.filter(f => (f.ground_speed_kt||0) < 200).length);
+    add('200–400 kt', feats.filter(f => (f.ground_speed_kt||0) >= 200 && (f.ground_speed_kt||0) < 400).length);
+    add('400+ kt', feats.filter(f => (f.ground_speed_kt||0) >= 400).length);
+  } else if(name === 'quakes'){
+    add('M3–4', feats.filter(f => (f.mag||0) < 4).length);
+    add('M4–5', feats.filter(f => (f.mag||0) >= 4 && (f.mag||0) < 5).length);
+    add('M5–6', feats.filter(f => (f.mag||0) >= 5 && (f.mag||0) < 6).length);
+    add('M6+', feats.filter(f => (f.mag||0) >= 6).length);
+  } else if(name === 'satellites'){
+    add('LEO · <600 km', feats.filter(f => (f.altitude_km||0) < 600).length);
+    add('LEO · 600–1200 km', feats.filter(f => (f.altitude_km||0) >= 600 && (f.altitude_km||0) < 1200).length);
+    add('MEO / HEO', feats.filter(f => (f.altitude_km||0) >= 1200).length);
+  } else if(name === 'fires'){
+    if(feats.some(f => f.acres)){
+      add('<1k acres', feats.filter(f => (f.acres||0) < 1000).length);
+      add('1–10k acres', feats.filter(f => (f.acres||0) >= 1000 && (f.acres||0) < 10000).length);
+      add('10k+ acres', feats.filter(f => (f.acres||0) >= 10000).length);
+    } else add('Perimeters', feats.length);
+  } else if(name === 'gdacs'){
+    add('Green', feats.filter(f => String(f.alertlevel||'').toLowerCase() === 'green').length);
+    add('Orange', feats.filter(f => String(f.alertlevel||'').toLowerCase() === 'orange').length);
+    add('Red', feats.filter(f => String(f.alertlevel||'').toLowerCase() === 'red').length);
+  } else if(name === 'cameras' || name === 'radio'){
+    const by = {};
+    feats.forEach(f => { const k = f.source || f.country || f.country_code || 'other'; by[k] = (by[k]||0)+1; });
+    Object.entries(by).sort((a,b) => b[1]-a[1]).slice(0,5).forEach(([k,n]) => add(k, n));
+  } else if(name === 'alerts'){
+    const by = {};
+    feats.forEach(f => { const k = f.event || f.type || 'alert'; by[k] = (by[k]||0)+1; });
+    Object.entries(by).sort((a,b) => b[1]-a[1]).slice(0,5).forEach(([k,n]) => add(k, n));
+  } else if(name === 'radar'){
+    add('Frames', feats.length);
+  } else add('Shown', feats.length);
+  const total = parts.reduce((a,p) => a+p.n, 0);
+  return parts.map((p,i) => ({...p, k: total ? p.n/total : 0, tone: TONES[i % TONES.length]}));
+}
+function renderCards(){
+  const box = document.getElementById('cards');
+  if(!box) return;
+  const names = Object.keys(state).filter(k => state[k].on && k !== 'you');
+  if(!names.length){
+    box.innerHTML = '<div class="ctx-empty">No layers on. Pick a feed in Data Layers to start.'
+      + '<br><button type="button" id="open-layers">Open Data Layers</button></div>';
+    const b = document.getElementById('open-layers');
+    if(b) b.addEventListener('click', () => openRailPanel('layers'));
+    return;
+  }
+  box.innerHTML = names.map(name => {
+    const meta = LAYER_META[name] || {name: name, tone: '#f0a63c'};
+    const st = state[name];
+    const parts = breakdown(name, layerData[name] || []);
+    const bar = parts.map(p => "<span style='flex-grow:"+Math.max(0.02,p.k)+";background:"+p.tone+"' title='"+esc(p.label)+" "+p.n+"'></span>").join('');
+    const key = parts.map(p => "<i style='--c:"+p.tone+"'>"+esc(p.label)+" "+fmtNum(p.n)+"</i>").join('');
+    const icon = (name === 'flights' || name === 'military') ? '<svg class="ic sm tri" viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>' : '';
+    return "<div class='card' data-card='"+esc(name)+"'>"
+      + "<div class='card-head' style='--tone:"+meta.tone+"'><span class='card-dot'></span>"
+      + "<span class='card-name'>"+esc(meta.name)+"</span>"
+      + "<span class='card-count'>"+fmtNum(st.count)+"</span>"
+      + "<button class='card-x' data-x='"+esc(name)+"' title='Hide layer' aria-label='Hide "+esc(meta.name)+"'><svg class='ic sm' viewBox='0 0 24 24'><path d='M6 6l12 12M18 6 6 18'/></svg></button></div>"
+      + "<div class='card-scope'>In view · loaded "+fmtClock(st.at||Date.now())+" ("+fmtAge(st.at)+")</div>"
+      + (parts.length ? "<div class='card-bar'>"+bar+"</div><div class='card-key'>"+key+"</div>" : "")
+      + "</div>";
+  }).join('');
+  box.querySelectorAll('[data-x]').forEach(btn => btn.addEventListener('click', e => {
+    e.stopPropagation();
+    const name = btn.dataset.x;
+    window.webkit && _post({type:'layer', name});
+  }));
+}
+function refreshState(){
+  updateTiles();
+  renderCards();
+}
+
+// ── markers + lock-on ──
+let lockedMarker = null, lockedTrail = null, lockedKey = null;
 const LABELS = {altitude_ft:'Alt ft', ground_speed_kt:'GS kt', track_deg:'Heading',
   mag:'Magnitude', depth_km:'Depth km', place:'Place', time:'Time',
   temp_c:'Temp °C', wind_kmh:'Wind km/h', humidity:'Humidity %',
@@ -447,12 +885,11 @@ const LABELS = {altitude_ft:'Alt ft', ground_speed_kt:'GS kt', track_deg:'Headin
 function row(k, v){
   const key = LABELS[k] || k.replace(/_/g,' ');
   let val = esc(v);
-  if(/^https?:\\/\\//.test(String(v)))
+  if(/^https?:\/\//.test(String(v)))
     val = "<a href='"+esc(v)+"' target='_blank' rel='noopener'>link</a>";
   return "<div class='kv'><span>"+esc(key)+"</span><span>"+val+"</span></div>";
 }
 function fmtTime(v){
-  // USGS/launch feeds carry epoch milliseconds; show a readable UTC stamp.
   if(typeof v === 'number' && v > 1e11){
     const d = new Date(v);
     return d.toISOString().replace('T',' ').slice(0,19) + ' UTC';
@@ -461,17 +898,19 @@ function fmtTime(v){
 }
 function popupHtml(kind, props){
   let h = '';
-  // a camera (or anything with a picture) shows what it sees, live
   const img = props.image || props.thumbnail;
-  if (img && /^https?:\\/\\//.test(String(img)))
+  if (img && /^https?:\/\//.test(String(img)))
     h += "<div class='shotwrap'><img class='shot' src='"+esc(img)+"' alt=''></div>"
        + "<div class='kv'><span>image</span><span><a href='"+esc(img)
        + "' target='_blank' rel='noopener'>open full</a></span></div>";
+  const seen = {};
   for(const [k,v] of Object.entries(props)){
     if(k === 'image' || k === 'thumbnail') continue;
     if(v===null||v===undefined||v===''||typeof v==='object') continue;
+    seen[k] = 1;
     h += row(k, fmtTime(v));
   }
+  for(const k of ['lat','lon']){ if(!seen[k] && props[k] !== undefined) h += row(k, props[k]); }
   return h || "<div class='kv'><span>no details</span><span>"+esc(kind)+"</span></div>";
 }
 function titleOf(kind, f){
@@ -489,17 +928,32 @@ function lockOn(kind, f, props, marker){
   map.setView([f.lat, f.lon], Math.max(map.getZoom(), 6), {animate:true});
   document.getElementById('ptitle').textContent = titleOf(kind, f);
   document.getElementById('pbody').innerHTML = popupHtml(kind, props);
-  document.getElementById('panel').style.display = 'block';
+  document.getElementById('panel').classList.add('on');
+  // an entity card takes over the top of Context
+  const ctx = document.getElementById('context');
+  if(ctx) ctx.classList.remove('collapsed');
+  document.getElementById('ctx-body').scrollTop = 0;
 }
+function hidePanel(){
+  document.getElementById('panel').classList.remove('on');
+  if(lockedMarker){ lockedMarker.setIcon(locked.marker_icon); lockedMarker=null; }
+  if(lockedTrail){ map.removeLayer(lockedTrail); lockedTrail=null; }
+}
+
+// ── window.LB: the host API (kept compatible with the Basilisk host) ──
 window.LB = {
   setBase(name){ setBaseTrack(name); },
   setLiveDay(day){ setLiveDay(day); },
   setView(lat, lon, z){ map.setView([lat, lon], z || map.getZoom()); },
   clearLayer(name){
-    if(groups[name]) groups[name].clearLayers();
+    if(GROUPS[name]) GROUPS[name].clearLayers();
     layerData[name] = [];
-    locked[name] = {};
     setCount(name, 0);
+    if(state[name]){ state[name].on = false; }
+    const chip = document.querySelector('.chip[data-layer="'+name+'"]');
+    if(chip) chip.classList.remove('on');
+    if(window._radarLayer && name === 'radar'){ map.removeLayer(window._radarLayer); window._radarLayer = null; }
+    refreshState();
   },
   setLayer(name, features){
     this.clearLayer(name);
@@ -507,7 +961,6 @@ window.LB = {
     layerData[name] = features;
     for(const f of features){
       if(f.lat===null || f.lat===undefined || f.lon===null || f.lon===undefined) continue;
-      // alerts with a real polygon draw as an outlined zone AND a centre point
       if(name === 'alerts' && Array.isArray(f.polygon) && f.polygon.length >= 3){
         L.polygon(f.polygon, {color:'#f0a63c', weight:1.5, fill:true, fillOpacity:.10}).addTo(g);
       }
@@ -522,14 +975,20 @@ window.LB = {
       m.addTo(g);
     }
     setCount(name, features.length);
+    state[name] = {on: features.length > 0, count: features.length, at: Date.now()};
+    refreshState();
   },
-  status(msg){ document.getElementById('status').textContent = msg; },
-  hidePanel(){ document.getElementById('panel').style.display='none';
-    if(lockedMarker){ lockedMarker.setIcon(locked.marker_icon); lockedMarker=null; }
-    if(lockedTrail){ map.removeLayer(lockedTrail); lockedTrail=null; } },
+  status(msg){
+    const el = document.getElementById('status-txt') || document.getElementById('status');
+    if(el) el.textContent = msg;
+  },
+  hidePanel(){ hidePanel(); },
   setChip(name, on){
     const el = document.querySelector('.chip[data-layer="'+name+'"]');
     if(el){ el.classList.toggle('on', !!on); el.classList.remove('spin'); }
+    if(state[name]) state[name].on = !!on;
+    else if(on) state[name] = {on:true, count:0, at:Date.now()};
+    refreshState();
   },
   setBusy(name, on){
     const el = document.querySelector('.chip[data-layer="'+name+'"]');
@@ -562,7 +1021,10 @@ window.LB = {
     setOne(urls.length - 1);
     window._radarUrls = urls;
     window._radarTimers = [setInterval(() => { i = (i+1) % urls.length; setOne(i); }, 900)];
-  }, 
+    layerData['radar'] = frames;
+    state['radar'] = {on:true, count:frames.length, at:Date.now()};
+    refreshState();
+  },
   bindSearch(onSearch){ document.getElementById('search').addEventListener('keydown',
     e => { if(e.key==='Enter'){ onSearch(e.target.value.trim()); } }); },
   bindChips(onClick){
@@ -571,12 +1033,47 @@ window.LB = {
     });
   }
 };
-LB.bindChips(name => {
-  window.webkit.messageHandlers.lb.postMessage(JSON.stringify({type:'layer', name}));
+LB.bindChips(name => _post({type:'layer', name}));
+LB.bindSearch(q => _post({type:'search', q}));
+
+// ── rail + panels ──
+let openPanelName = null;
+function openRailPanel(name){
+  const panel = document.getElementById('rail-panel');
+  const pages = document.querySelectorAll('.rail-page');
+  const labels = document.getElementById('rail-labels');
+  document.getElementById('rail-icons').style.display = '';
+  labels.style.display = name ? 'none' : '';
+  if(name){
+    // the layers page lives in #rail-panel; the others are sibling cards
+    panel.classList.toggle('open', name === 'layers');
+    pages.forEach(p => { const on = p.id === 'panel-' + name; p.classList.toggle('open', on); p.style.display = on ? 'block' : 'none'; });
+  } else {
+    panel.classList.remove('open');
+    pages.forEach(p => p.style.display = 'none');
+  }
+  openPanelName = name || null;
+  document.querySelectorAll('.rail-btn, #rail-labels button').forEach(b =>
+    b.classList.toggle('on', b.dataset.panel === openPanelName));
+}
+document.querySelectorAll('.rail-btn, #rail-labels button').forEach(b => {
+  b.addEventListener('click', () => openRailPanel(openPanelName === b.dataset.panel ? null : b.dataset.panel));
 });
-LB.bindSearch(q => {
-  window.webkit.messageHandlers.lb.postMessage(JSON.stringify({type:'search', q}));
+document.querySelectorAll('.rail-page').forEach(p => { p.style.display = 'none'; });
+document.querySelectorAll('.pbtn[data-close], .rail-page .pbtn[data-close]').forEach(b =>
+  b.addEventListener('click', () => openRailPanel(null)));
+document.getElementById('dock-lookup').addEventListener('click', () =>
+  openRailPanel(openPanelName === 'lookup' ? null : 'lookup'));
+
+// context header buttons
+document.getElementById('ctx-search').addEventListener('click', () => {
+  const s = document.getElementById('search'); if(s){ s.focus(); s.select(); }
 });
+document.getElementById('ctx-collapse').addEventListener('click', () =>
+  document.getElementById('context').classList.toggle('collapsed'));
+
+// sensor modes + basemaps
+function setActiveStyle(label){ const el = document.getElementById('active-style'); if(el) el.textContent = label; }
 document.querySelectorAll('.mode[data-mode]').forEach(el => {
   el.addEventListener('click', () => {
     document.querySelectorAll('.mode[data-mode]').forEach(x => x.classList.remove('on'));
@@ -584,9 +1081,11 @@ document.querySelectorAll('.mode[data-mode]').forEach(el => {
     const m = el.dataset.mode;
     const mp = document.getElementById('map');
     mp.className = (m === 'normal') ? '' : m;
-    document.getElementById('scan').classList.toggle('on',
-      m === 'flir' || m === 'nvg');
-    window.webkit.messageHandlers.lb.postMessage(JSON.stringify({type:'mode', mode:m}));
+    // brightness is a separate flag class
+    if(LB && document.getElementById('map').classList.contains('bright')) document.getElementById('map').classList.add('bright');
+    document.getElementById('scan').classList.toggle('on', m === 'flir' || m === 'nvg');
+    setActiveStyle(({normal:'OPTIC', nvg:'NVG', flir:'FLIR', red:'IR'})[m] || m.toUpperCase());
+    _post({type:'mode', mode:m});
   });
 });
 document.querySelectorAll('.mode[data-base]').forEach(el => {
@@ -612,27 +1111,49 @@ if (_dayin) {
     }
   });
 }
+
+// ── centre → host, HUD clock + coordinates ──
 function sendCenter(){
   const c = map.getCenter();
-  window.webkit.messageHandlers.lb.postMessage(JSON.stringify(
-    {type:'center', lat:c.lat, lon:c.lng, z:map.getZoom()}));
+  _post({type:'center', lat:c.lat, lon:c.lng, z:map.getZoom()});
 }
-map.on('moveend zoomend', sendCenter);
+function toDMS(lat, lon){
+  const f = (v, p, n) => {
+    const h = v >= 0 ? p : n, a = Math.abs(v);
+    const d = Math.floor(a), m = Math.floor((a-d)*60), s = ((a-d)*60-m)*60;
+    return d + '°' + String(m).padStart(2,'0') + "'" + s.toFixed(2).padStart(5,'0') + '"' + h;
+  };
+  return f(lat, 'N', 'S') + '  ' + f(lon, 'E', 'W');
+}
+map.on('moveend zoomend', () => { sendCenter(); tick(); });
 setTimeout(sendCenter, 300);
 function tick(){
   const d = new Date();
-  document.getElementById('clock').textContent =
+  const clock = document.getElementById('clock');
+  if(clock) clock.textContent =
     String(d.getUTCHours()).padStart(2,'0') + ':' +
     String(d.getUTCMinutes()).padStart(2,'0') + ':' +
     String(d.getUTCSeconds()).padStart(2,'0');
   const c = map.getCenter();
-  document.getElementById('coords').textContent =
-    c.lat.toFixed(3) + '°, ' + ((c.lng+540)%360-180).toFixed(3) + '°  z' + map.getZoom();
+  const lon = ((c.lng + 540) % 360) - 180;
+  const coords = document.getElementById('coords');
+  if(coords) coords.textContent =
+    Math.abs(c.lat).toFixed(4) + '° ' + (c.lat >= 0 ? 'N' : 'S') + '   ' +
+    Math.abs(lon).toFixed(4) + '° ' + (lon >= 0 ? 'E' : 'W') + '   Z ' + map.getZoom();
+  const dms = document.getElementById('dms');
+  if(dms) dms.textContent = toDMS(c.lat, lon);
+  const vs = document.getElementById('viewstat');
+  if(vs) vs.textContent = 'ZOOM ' + map.getZoom().toFixed(1) + ' · SPAN ' + (360 / Math.pow(2, map.getZoom())).toFixed(1) + '°';
+  updateTiles();
+  const any = Object.keys(state).some(k => state[k].on && k !== 'you' && LAYER_META[k]);
+  const sub = document.getElementById('ctx-sub');
+  if(sub) sub.textContent = any
+    ? Object.keys(state).filter(k => state[k].on && k !== 'you' && LAYER_META[k]).length + ' layers on'
+    : 'No layers on';
   setTimeout(tick, 1000);
 }
-tick();
 
-// ── brightness is a local view control: no host round-trip needed ──
+// ── brightness is a local view control ──
 (function(){
   const sl = document.getElementById('bright');
   if(sl) sl.addEventListener('input', () => LB.setBright(Number(sl.value) / 100));
@@ -640,18 +1161,27 @@ tick();
 })();
 
 // ── LOOK INSIDE THE MAP ──
-// Every one of these asks the host (from basilisk_ext.live / osint, through
-// the same web_read door) instead of touching the internet directly.  The
-// host answers with one message:
-//   {type:'look_result', kind:'streetview'|'satellite'|'cameras'|'mark', …}
+// Every lookup asks the host (basilisk_ext.live / osint through web_read)
+// instead of touching the internet directly.
 window._gvKey = '';
-function _post(o){ window.webkit.messageHandlers.lb.postMessage(JSON.stringify(o)); }
+function _post(o){
+  try { window.webkit.messageHandlers.lb.postMessage(JSON.stringify(o)); } catch(e){}
+}
+window._showCam = function(i){
+  if(_svState.camList && _svState.camList[i]){
+    const c = _svState.camList[i];
+    const img = document.getElementById('svimg');
+    if(img && c.image){ img.src = c.image; img.style.display = 'block'; }
+    const note = document.getElementById('svnote');
+    if(note) note.textContent = (c.name || 'camera') + (c.image ? ' — ' + c.image : '');
+  }
+};
 function _gvTarget(){
   const f = document.getElementById('gvField');
   return f ? f.value.trim() : '';
 }
 function _parseLL(s){
-  const p = (s || '').replace(',', ' ').split(/\\s+/).filter(Boolean);
+  const p = (s || '').replace(',', ' ').split(/\s+/).filter(Boolean);
   if(p.length >= 2){ const a = Number(p[0]), b = Number(p[1]);
     if(isFinite(a) && isFinite(b) && Math.abs(a) <= 90 && Math.abs(b) <= 180) return [a, b]; }
   return null;
@@ -660,8 +1190,7 @@ function probeLookup(){
   const q = _gvTarget();
   const ll = _parseLL(q);
   if(ll){ map.setView(ll, 15); _post({type:'look_mark', lat:ll[0], lon:ll[1], label:'target'}); return; }
-  if(q){ LB.status('resolving ' + q + '…');
-    _post({type:'look_search', q}); }
+  if(q){ LB.status('resolving ' + q + '…'); _post({type:'look_search', q}); }
 }
 function openStreetView(){
   const q = _gvTarget(); const ll = _parseLL(q);
@@ -686,24 +1215,31 @@ function markHere(){
 }
 function closeSV(){ document.getElementById('svbox').classList.remove('on'); }
 let _svState = {lat:0, lon:0, heading:0, fov:70, prev:null, hasKey:false, camList:[]};
-function _svSetKeyField(){ const f = document.getElementById('gvField');
-  if(f && !_svState.hasKey) f.value = ''; }
 function setSVKey(key){ _svState.hasKey = !!key; _gvKey = key || ''; }
 function showSV(data){
   const box = document.getElementById('svbox');
   const img = document.getElementById('svimg');
   const note = document.getElementById('svnote');
-  document.getElementById('svtitle').textContent = data.title || 'STREET VIEW';
+  document.getElementById('svtitle').textContent = data.title || 'Street View';
   box.classList.add('on');
   if(data.image){ img.src = data.image; img.style.display = 'block'; }
   else { img.style.display = 'none'; }
-  if(data.need_key){
-    note.innerHTML = 'Street View needs a Google Maps API key (free tier: 10,000 images/month). ' +
-      'Paste it here — it is stored only in your basilisk settings.' +
-      '<div class="svctl"><input id="svkeyin" class="gvField" placeholder="Paste Google Maps API key" />' +
-      '<button onclick="saveSVKey()">SAVE</button></div>';
+  if(data.cams && data.cams.length){
+    const shots = data.cams.slice(0, 6).map((c, i) =>
+      "<a href='#' onclick=\"window._showCam(" + i + ");return false\">" 
+      + "<img class='shot' style='width:calc(50% - 4px);display:inline-block;margin:3px' src='"
+      + esc(c.image || '') + "' alt=''></a>").join('');
+    note.innerHTML = (data.note ? "<div>" + esc(data.note) + "</div>" : "")
+      + "<div class='shots' style='display:block'>" + shots + "</div>";
+  } else if(data.need_key){
+    note.innerHTML = 'Street View needs a Google Maps API key (free tier: 10,000 images/month). '
+      + 'Paste it here — it is stored only in your basilisk settings.'
+      + '<div class="svctl"><input id="svkeyin" class="gvField" placeholder="Paste Google Maps API key" />'
+      + '<button onclick="saveSVKey()">SAVE</button></div>';
   } else if(data.note){
     note.textContent = data.note;
+  } else {
+    note.textContent = '';
   }
   if(data.lat !== undefined){ _svState.lat = data.lat; _svState.lon = data.lon; }
   if(data.heading !== undefined) _svState.heading = data.heading;
@@ -730,9 +1266,20 @@ function stepSV(dir){
 function setFov(v){ _svState.fov = v;
   _post({type:'look', kind:'streetview', lat:_svState.lat, lon:_svState.lon,
          heading:_svState.heading, fov:v}); }
+
+// keyboard: Esc closes the street-view box or the open panel; Ctrl+K focuses search
 window.addEventListener('keydown', e => {
-  if(e.key === 'Escape') closeSV();
+  if(e.key === 'Escape'){ closeSV(); hidePanel(); }
+  if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k'){
+    e.preventDefault();
+    const s = document.getElementById('search'); if(s){ s.focus(); s.select(); }
+  }
 });
+
+// first paint
+openRailPanel('layers');
+refreshState();
+tick();
 </script>
 </body></html>
 """
